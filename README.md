@@ -1,5 +1,12 @@
 # AI Recruitment System
 
+[![CI/CD Pipeline](https://github.com/YOUR_USERNAME/REPO_NAME/workflows/CI/CD%20Pipeline/badge.svg)](https://github.com/YOUR_USERNAME/REPO_NAME/actions)
+[![Python 3.8+](https://img.shields.io/badge/python-3.8+-blue.svg)](https://www.python.org/downloads/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![Code style: black](https://img.shields.io/badge/code%20style-black-000000.svg)](https://github.com/psf/black)
+[![FastAPI](https://img.shields.io/badge/FastAPI-005571?style=flat&logo=fastapi)](https://fastapi.tiangolo.com)
+[![Docker](https://img.shields.io/badge/docker-%230db7ed.svg?style=flat&logo=docker&logoColor=white)](https://www.docker.com/)
+
 A sophisticated multi-agentic AI system that automates the entire recruitment workflow from job description analysis to candidate shortlisting and interview scheduling.
 
 ## 🚀 Features
