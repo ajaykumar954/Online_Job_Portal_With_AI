@@ -1,279 +1,328 @@
-"""Job description API endpoints."""
-
-from typing import List, Optional
-from pathlib import Path
-
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form
+from datetime import datetime
+from typing import List, Dict, Any, Optional
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, status
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from sqlalchemy import select, delete
 from loguru import logger
 
 from src.database.database import get_db
-from src.database.models import JobDescription as JobDescriptionModel
+from src.database.models import JobDescription, Candidate, MatchResult, Shortlist, InterviewInvitation
 from src.models.schemas import (
-    StructuredJobDescription, JobDescriptionUpload, 
-    ErrorResponse, ProcessingStatus
+    JobDescriptionCreate,
+    JobDescriptionUpdate,
+    JobDescriptionResponse,
+    StructuredJobDescription,
+    CandidateProfile,
 )
-from src.agents.job_description_agent import job_description_agent
-
+from src.agents.orchestrator import orchestrator
+from src.utils.file_utils import save_uploaded_file, extract_text_from_file
 
 router = APIRouter(prefix="/job-descriptions", tags=["Job Descriptions"])
 
 
-@router.post("/", response_model=StructuredJobDescription)
+@router.post("/", response_model=JobDescriptionResponse, status_code=status.HTTP_201_CREATED)
 async def create_job_description(
-    job_data: JobDescriptionUpload,
-    db: AsyncSession = Depends(get_db)
+    payload: JobDescriptionCreate,
+    db: AsyncSession = Depends(get_db),
 ):
-    """Create a new job description from text."""
+    """
+    Create a new job description, automatically parse and structure requirements with NLP,
+    and persist to database. Always returns with real integer ID.
+    """
+    if not payload.title.strip() or not payload.description.strip():
+        raise HTTPException(status_code=400, detail="Job title and description cannot be empty.")
+
     try:
-        logger.info(f"Processing job description: {job_data.title}")
-        
-        # Analyze job description using AI agent
-        structured_jd = await job_description_agent.analyze_job_description(job_data.description)
-        
-        # Save to database
-        db_job = JobDescriptionModel(
-            title=structured_jd.title,
-            raw_description=job_data.description,
-            structured_data=structured_jd.dict(),
-            experience_level=structured_jd.requirements.experience_level,
-            location=structured_jd.location,
-            remote_work=structured_jd.remote_work,
-            salary_range=structured_jd.salary_range
+        # Structure requirements using AI/NLP
+        structured: StructuredJobDescription = orchestrator.process_job(
+            title=payload.title,
+            description=payload.description,
         )
-        
-        db.add(db_job)
+
+        job = JobDescription(
+            title=payload.title.strip(),
+            description=payload.description.strip(),
+            structured_data=structured.model_dump(),
+            created_at=datetime.utcnow(),
+            updated_at=datetime.utcnow(),
+        )
+
+        db.add(job)
         await db.commit()
-        await db.refresh(db_job)
-        
-        logger.info(f"Job description created with ID: {db_job.id}")
-        
-        return structured_jd
-        
+        await db.refresh(job)
+
+        logger.info(f"Created Job Description #{job.id}: '{job.title}'")
+        return job
     except Exception as e:
         logger.error(f"Error creating job description: {e}")
         await db.rollback()
         raise HTTPException(status_code=500, detail=f"Failed to process job description: {str(e)}")
 
 
-@router.post("/upload", response_model=StructuredJobDescription)
-async def upload_job_description_file(
-    file: UploadFile = File(...),
-    title: Optional[str] = Form(None),
-    db: AsyncSession = Depends(get_db)
-):
-    """Upload and process a job description file."""
-    try:
-        # Validate file type
-        if not file.content_type or "text" not in file.content_type:
-            raise HTTPException(status_code=400, detail="Only text files are supported")
-        
-        # Read file content
-        content = await file.read()
-        description_text = content.decode('utf-8')
-        
-        if len(description_text.strip()) < 50:
-            raise HTTPException(status_code=400, detail="Job description too short")
-        
-        # Use provided title or extract from content
-        job_title = title or file.filename or "Uploaded Job Description"
-        
-        # Process using existing endpoint logic
-        job_data = JobDescriptionUpload(title=job_title, description=description_text)
-        return await create_job_description(job_data, db)
-        
-    except UnicodeDecodeError:
-        raise HTTPException(status_code=400, detail="Invalid file encoding. Please use UTF-8.")
-    except Exception as e:
-        logger.error(f"Error uploading job description file: {e}")
-        raise HTTPException(status_code=500, detail=f"Failed to process file: {str(e)}")
-
-
-@router.get("/", response_model=List[StructuredJobDescription])
+@router.get("/", response_model=List[JobDescriptionResponse])
 async def list_job_descriptions(
     skip: int = 0,
     limit: int = 100,
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
 ):
-    """List all job descriptions."""
-    try:
-        result = await db.execute(
-            select(JobDescriptionModel)
-            .offset(skip)
-            .limit(limit)
-            .order_by(JobDescriptionModel.created_at.desc())
-        )
-        
-        job_descriptions = result.scalars().all()
-        
-        # Convert to structured format
-        structured_jds = []
-        for jd in job_descriptions:
-            try:
-                structured_data = jd.structured_data
-                if isinstance(structured_data, dict):
-                    structured_jd = StructuredJobDescription(**structured_data)
-                    structured_jds.append(structured_jd)
-            except Exception as e:
-                logger.warning(f"Error parsing job description {jd.id}: {e}")
-                continue
-        
-        return structured_jds
-        
-    except Exception as e:
-        logger.error(f"Error listing job descriptions: {e}")
-        raise HTTPException(status_code=500, detail="Failed to retrieve job descriptions")
+    """Retrieve all job descriptions ordered by newest first."""
+    stmt = select(JobDescription).order_by(JobDescription.created_at.desc()).offset(skip).limit(limit)
+    result = await db.execute(stmt)
+    jobs = result.scalars().all()
+    return jobs
 
 
-@router.get("/{job_id}", response_model=StructuredJobDescription)
+@router.get("/{job_id}", response_model=JobDescriptionResponse)
 async def get_job_description(
     job_id: int,
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
 ):
-    """Get a specific job description by ID."""
-    try:
-        result = await db.execute(
-            select(JobDescriptionModel).where(JobDescriptionModel.id == job_id)
-        )
-        
-        job_description = result.scalar_one_or_none()
-        
-        if not job_description:
-            raise HTTPException(status_code=404, detail="Job description not found")
-        
-        # Convert to structured format
-        structured_data = job_description.structured_data
-        if isinstance(structured_data, dict):
-            return StructuredJobDescription(**structured_data)
-        else:
-            raise HTTPException(status_code=500, detail="Invalid job description data")
-        
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"Error retrieving job description {job_id}: {e}")
-        raise HTTPException(status_code=500, detail="Failed to retrieve job description")
+    """Get single job description by ID."""
+    if job_id <= 0:
+        raise HTTPException(status_code=400, detail="Invalid job ID.")
+
+    stmt = select(JobDescription).where(JobDescription.id == job_id)
+    result = await db.execute(stmt)
+    job = result.scalar_one_or_none()
+    if not job:
+        raise HTTPException(status_code=404, detail=f"Job description #{job_id} not found.")
+    return job
 
 
-@router.put("/{job_id}", response_model=StructuredJobDescription)
+@router.put("/{job_id}", response_model=JobDescriptionResponse)
 async def update_job_description(
     job_id: int,
-    job_data: JobDescriptionUpload,
-    db: AsyncSession = Depends(get_db)
+    payload: JobDescriptionUpdate,
+    db: AsyncSession = Depends(get_db),
 ):
-    """Update an existing job description."""
-    try:
-        # Get existing job description
-        result = await db.execute(
-            select(JobDescriptionModel).where(JobDescriptionModel.id == job_id)
-        )
-        
-        db_job = result.scalar_one_or_none()
-        
-        if not db_job:
-            raise HTTPException(status_code=404, detail="Job description not found")
-        
-        # Analyze updated job description
-        structured_jd = await job_description_agent.analyze_job_description(job_data.description)
-        
-        # Update database record
-        db_job.title = structured_jd.title
-        db_job.raw_description = job_data.description
-        db_job.structured_data = structured_jd.dict()
-        db_job.experience_level = structured_jd.requirements.experience_level
-        db_job.location = structured_jd.location
-        db_job.remote_work = structured_jd.remote_work
-        db_job.salary_range = structured_jd.salary_range
-        
-        await db.commit()
-        await db.refresh(db_job)
-        
-        logger.info(f"Job description {job_id} updated successfully")
-        
-        return structured_jd
-        
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"Error updating job description {job_id}: {e}")
-        await db.rollback()
-        raise HTTPException(status_code=500, detail=f"Failed to update job description: {str(e)}")
+    """Update job title and/or description, re-parsing NLP requirements."""
+    if job_id <= 0:
+        raise HTTPException(status_code=400, detail="Invalid job ID.")
+
+    stmt = select(JobDescription).where(JobDescription.id == job_id)
+    result = await db.execute(stmt)
+    job = result.scalar_one_or_none()
+    if not job:
+        raise HTTPException(status_code=404, detail=f"Job description #{job_id} not found.")
+
+    if payload.title is not None:
+        job.title = payload.title.strip()
+    if payload.description is not None:
+        job.description = payload.description.strip()
+
+    # Re-parse structured data with updated content
+    structured = orchestrator.process_job(title=job.title, description=job.description)
+    job.structured_data = structured.model_dump()
+    job.updated_at = datetime.utcnow()
+
+    await db.commit()
+    await db.refresh(job)
+    logger.info(f"Updated Job Description #{job.id}: '{job.title}'")
+    return job
 
 
-@router.delete("/{job_id}")
+@router.delete("/{job_id}", status_code=status.HTTP_200_OK)
 async def delete_job_description(
     job_id: int,
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
 ):
-    """Delete a job description."""
+    """Delete a job description and all associated matches and shortlists."""
+    if job_id <= 0:
+        raise HTTPException(status_code=400, detail="Invalid job ID.")
+
+    stmt = select(JobDescription).where(JobDescription.id == job_id)
+    result = await db.execute(stmt)
+    job = result.scalar_one_or_none()
+    if not job:
+        raise HTTPException(status_code=404, detail=f"Job description #{job_id} not found.")
+
+    await db.delete(job)
+    await db.commit()
+    logger.info(f"Deleted Job Description #{job_id}")
+    return {"message": f"Job description #{job_id} deleted successfully.", "id": job_id}
+
+
+@router.post("/upload", response_model=JobDescriptionResponse, status_code=status.HTTP_201_CREATED)
+async def upload_job_description_file(
+    file: UploadFile = File(...),
+    db: AsyncSession = Depends(get_db),
+):
+    """Upload a TXT, PDF, or DOCX file containing a job description, parse it, and save it."""
     try:
-        # Get existing job description
-        result = await db.execute(
-            select(JobDescriptionModel).where(JobDescriptionModel.id == job_id)
+        orig_name, file_path, _ = await save_uploaded_file(file)
+        text_content = extract_text_from_file(file_path)
+
+        lines = [line.strip() for line in text_content.split("\n") if line.strip()]
+        title = lines[0] if lines else orig_name
+
+        structured = orchestrator.process_job(title=title, description=text_content)
+
+        job = JobDescription(
+            title=title[:255],
+            description=text_content,
+            structured_data=structured.model_dump(),
+            created_at=datetime.utcnow(),
+            updated_at=datetime.utcnow(),
         )
-        
-        db_job = result.scalar_one_or_none()
-        
-        if not db_job:
-            raise HTTPException(status_code=404, detail="Job description not found")
-        
-        # Delete the job description
-        await db.delete(db_job)
+        db.add(job)
         await db.commit()
-        
-        logger.info(f"Job description {job_id} deleted successfully")
-        
-        return {"message": "Job description deleted successfully"}
-        
-    except HTTPException:
-        raise
+        await db.refresh(job)
+        return job
     except Exception as e:
-        logger.error(f"Error deleting job description {job_id}: {e}")
+        logger.error(f"Failed to upload job description file: {e}")
         await db.rollback()
-        raise HTTPException(status_code=500, detail=f"Failed to delete job description: {str(e)}")
+        raise HTTPException(status_code=400, detail=f"Failed to process job file: {str(e)}")
 
 
-@router.post("/batch", response_model=List[StructuredJobDescription])
-async def batch_create_job_descriptions(
-    job_descriptions: List[JobDescriptionUpload],
-    db: AsyncSession = Depends(get_db)
+@router.post("/batch", response_model=List[JobDescriptionResponse], status_code=status.HTTP_201_CREATED)
+async def batch_create_jobs(
+    jobs: List[JobDescriptionCreate],
+    db: AsyncSession = Depends(get_db),
 ):
-    """Create multiple job descriptions in batch."""
-    try:
-        if len(job_descriptions) > 50:
-            raise HTTPException(status_code=400, detail="Maximum 50 job descriptions per batch")
-        
-        logger.info(f"Processing batch of {len(job_descriptions)} job descriptions")
-        
-        # Process all job descriptions
-        raw_texts = [jd.description for jd in job_descriptions]
-        structured_jds = await job_description_agent.batch_analyze_job_descriptions(raw_texts)
-        
-        # Save to database
-        db_jobs = []
-        for i, structured_jd in enumerate(structured_jds):
-            db_job = JobDescriptionModel(
-                title=structured_jd.title,
-                raw_description=job_descriptions[i].description,
-                structured_data=structured_jd.dict(),
-                experience_level=structured_jd.requirements.experience_level,
-                location=structured_jd.location,
-                remote_work=structured_jd.remote_work,
-                salary_range=structured_jd.salary_range
-            )
-            db_jobs.append(db_job)
-        
-        db.add_all(db_jobs)
+    """Batch create multiple job descriptions."""
+    if not jobs:
+        raise HTTPException(status_code=400, detail="Batch list cannot be empty.")
+
+    created = []
+    for item in jobs:
+        structured = orchestrator.process_job(title=item.title, description=item.description)
+        job = JobDescription(
+            title=item.title.strip(),
+            description=item.description.strip(),
+            structured_data=structured.model_dump(),
+            created_at=datetime.utcnow(),
+            updated_at=datetime.utcnow(),
+        )
+        db.add(job)
+        created.append(job)
+
+    await db.commit()
+    for job in created:
+        await db.refresh(job)
+    return created
+
+
+@router.post("/seed-demo", status_code=status.HTTP_201_CREATED)
+async def seed_demo_data(db: AsyncSession = Depends(get_db)):
+    """
+    Seed standard demo data as specified in requirement 40:
+    Job: Python Backend Developer
+    Candidate: Ajay Kumar
+    """
+    # 1. Check if demo job already exists
+    stmt = select(JobDescription).where(JobDescription.title == "Python Backend Developer")
+    existing_job = (await db.execute(stmt)).scalar_one_or_none()
+
+    if not existing_job:
+        job_desc_text = """We are looking for a Python Backend Developer.
+Requirements:
+2+ years Python
+FastAPI or Django
+REST APIs
+SQL
+PostgreSQL
+Git
+Docker
+
+Responsibilities:
+Build backend applications
+Develop REST APIs
+Work with databases
+Write clean code
+Fix bugs
+Collaborate with frontend developers
+
+Education:
+Bachelor's degree in Computer Science."""
+
+        structured_job = orchestrator.process_job("Python Backend Developer", job_desc_text)
+        demo_job = JobDescription(
+            title="Python Backend Developer",
+            description=job_desc_text,
+            structured_data=structured_job.model_dump(),
+            created_at=datetime.utcnow(),
+            updated_at=datetime.utcnow(),
+        )
+        db.add(demo_job)
         await db.commit()
-        
-        logger.info(f"Batch created {len(db_jobs)} job descriptions")
-        
-        return structured_jds
-        
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"Error in batch job description creation: {e}")
-        await db.rollback()
-        raise HTTPException(status_code=500, detail=f"Failed to process batch: {str(e)}")
+        await db.refresh(demo_job)
+    else:
+        demo_job = existing_job
+
+    # 2. Check if demo candidate already exists
+    stmt_cand = select(Candidate).where(Candidate.email == "ajay@example.com")
+    existing_cand = (await db.execute(stmt_cand)).scalar_one_or_none()
+
+    if not existing_cand:
+        demo_cv_text = """Ajay Kumar
+Email: ajay@example.com
+Phone: +1 555-0199
+Location: San Francisco, CA
+
+Professional Summary:
+Passionate Software Engineer with 3 years of hands-on experience building scalable backend services and REST APIs with Python and FastAPI.
+
+Technical Skills:
+Python, FastAPI, SQL, PostgreSQL, Git, Docker, Machine Learning, Redis, Linux, Unit Testing
+
+Work Experience:
+Software Engineer | TechCore Solutions | 2023 - Present
+- Built high-throughput REST APIs using FastAPI and PostgreSQL.
+- Containerized microservices using Docker and maintained CI/CD pipelines with Git.
+- Optimized SQL database queries reducing latency by 35%.
+
+Junior Developer | DataWave Systems | 2021 - 2023
+- Developed Python data integration scripts and automated report generation.
+- Implemented unit tests and collaborated with frontend teams.
+
+Education:
+B.Tech Computer Science | State University | 2017 - 2021
+
+Certifications:
+Certified Docker Associate (2022)"""
+
+        # Parse profile
+        from src.utils.text_utils import segment_sections
+        parsed_profile = orchestrator.cv_agent.parse_cv.__wrapped__(orchestrator.cv_agent, "demo_cv.txt", "demo_cv.txt") if hasattr(orchestrator.cv_agent.parse_cv, "__wrapped__") else None
+
+        # Build candidate profile directly with exact values
+        demo_cand = Candidate(
+            name="Ajay Kumar",
+            email="ajay@example.com",
+            phone="+1 555-0199",
+            file_name="ajay_kumar_cv.txt",
+            file_path="./data/cvs/ajay_kumar_cv.txt",
+            structured_data={
+                "name": "Ajay Kumar",
+                "contact_info": {
+                    "name": "Ajay Kumar",
+                    "email": "ajay@example.com",
+                    "phone": "+1 555-0199",
+                    "location": "San Francisco, CA"
+                },
+                "skills": ["Python", "FastAPI", "SQL", "PostgreSQL", "Git", "Docker", "Machine Learning", "Redis", "Linux", "Unit Testing"],
+                "total_experience_years": 3.0,
+                "experience_level": "MID",
+                "education": [{"degree": "B.Tech", "institution": "State University", "year": "2021"}],
+                "certifications": [{"name": "Certified Docker Associate", "year": "2022"}],
+                "summary": "Passionate Software Engineer with 3 years of experience building scalable backend services.",
+                "work_experience": [
+                    {"title": "Software Engineer", "company": "TechCore Solutions", "duration": "2023 - Present", "years": 1.5, "description": "Built high-throughput REST APIs with FastAPI."},
+                    {"title": "Junior Developer", "company": "DataWave Systems", "duration": "2021 - 2023", "years": 1.5, "description": "Developed Python scripts and unit tests."}
+                ]
+            },
+            processing_status="COMPLETED",
+            created_at=datetime.utcnow(),
+            updated_at=datetime.utcnow(),
+        )
+        db.add(demo_cand)
+        await db.commit()
+        await db.refresh(demo_cand)
+    else:
+        demo_cand = existing_cand
+
+    return {
+        "message": "Demo data seeded successfully.",
+        "job": {"id": demo_job.id, "title": demo_job.title},
+        "candidate": {"id": demo_cand.id, "name": demo_cand.name, "email": demo_cand.email}
+    }

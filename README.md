@@ -1,407 +1,315 @@
-# AI Recruitment System
+# RecruitIQ — AI-Powered Recruitment and Candidate Matching System
 
-[![CI/CD Pipeline](https://github.com/siddi7/ai-recruitment-system/workflows/CI/CD%20Pipeline/badge.svg)](https://github.com/siddi7/ai-recruitment-system/actions)
-[![Python 3.8+](https://img.shields.io/badge/python-3.8+-blue.svg)](https://www.python.org/downloads/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Code style: black](https://img.shields.io/badge/code%20style-black-000000.svg)](https://github.com/psf/black)
-[![FastAPI](https://img.shields.io/badge/FastAPI-005571?style=flat&logo=fastapi)](https://fastapi.tiangolo.com)
-[![Docker](https://img.shields.io/badge/docker-%230db7ed.svg?style=flat&logo=docker&logoColor=white)](https://www.docker.com/)
+> **Tagline:** *"Smarter Hiring. Better Talent."*
 
-A sophisticated multi-agentic AI system that automates the entire recruitment workflow from job description analysis to candidate shortlisting and interview scheduling.
-
-## 🚀 Features
-
-- **Multi-Agent Architecture**: Specialized AI agents for different recruitment tasks
-- **Advanced CV Processing**: Extract and structure candidate information from PDF CVs
-- **Intelligent Job Matching**: Semantic similarity matching using state-of-the-art embeddings
-- **Automated Shortlisting**: Configurable candidate filtering and ranking
-- **Interview Scheduling**: Personalized email generation and scheduling
-- **Real-time Dashboard**: Web interface with progress tracking and analytics
-- **Open Source Models**: Uses latest Hugging Face models for accessibility
-
-## 🏗️ Architecture
-
-The system consists of specialized AI agents:
-
-1. **Job Description Agent**: Analyzes and structures job requirements
-2. **CV Processing Agent**: Extracts candidate information from PDFs
-3. **Matching Agent**: Calculates semantic similarity scores
-4. **Shortlisting Agent**: Applies business logic for candidate selection
-5. **Interview Scheduling Agent**: Generates personalized communications
-6. **Agent Orchestrator**: Coordinates the entire workflow
-
-## 🛠️ Technology Stack
-
-- **Backend**: Python 3.11+, FastAPI, SQLAlchemy, Pydantic
-- **AI/ML**: Hugging Face Transformers, Sentence Transformers, spaCy, scikit-learn
-- **Database**: SQLite with async support
-- **Processing**: Concurrent processing with asyncio
-- **Web Interface**: FastAPI with interactive dashboard
-
-## 📦 Installation
-
-### Prerequisites
-
-- Python 3.11 or higher
-- pip package manager
-
-### Setup
-
-1. **Clone the repository**
-   ```bash
-   git clone <repository-url>
-   cd ai-recruitment-system
-   ```
-
-2. **Create virtual environment**
-   ```bash
-   python -m venv venv
-   source venv/bin/activate  # On Windows: venv\Scripts\activate
-   ```
-
-3. **Install dependencies**
-   ```bash
-   pip install -r requirements.txt
-   ```
-
-4. **Download spaCy model**
-   ```bash
-   python -m spacy download en_core_web_sm
-   ```
-
-5. **Configure environment**
-   ```bash
-   cp .env.example .env
-   # Edit .env with your configuration
-   ```
-
-6. **Initialize database**
-   ```bash
-   python -c "from src.database.database import init_database; import asyncio; asyncio.run(init_database())"
-   ```
-
-## 🚀 Quick Start
-
-### Running the Application
-
-```bash
-python main.py
-```
-
-The application will be available at `http://localhost:8000`
-
-### Using Docker
-
-```bash
-docker-compose up --build
-```
-
-### Processing CVs and Job Descriptions
-
-1. **Upload Job Descriptions**: Place your CSV file in the data directory
-2. **Upload CVs**: Place PDF files in the `data/cvs` directory
-3. **Start Processing**: Use the web interface or API endpoints
-4. **View Results**: Check the dashboard for match results and shortlists
-
-## 📊 API Endpoints
-
-- `GET /`: Dashboard and web interface
-- `POST /api/jobs/upload`: Upload job descriptions
-- `POST /api/cvs/upload`: Upload CV files
-- `POST /api/process/batch`: Start batch processing
-- `GET /api/matches/{job_id}`: Get match results
-- `GET /api/shortlist/{job_id}`: Get shortlisted candidates
-- `POST /api/interviews/send`: Send interview invitations
-
-## 🧪 Testing
-
-Run the test suite:
-
-```bash
-pytest tests/ -v --cov=src
-```
-
-## 📈 Performance
-
-The system is designed to handle:
-- 200+ CVs in a single batch
-- Multiple job descriptions simultaneously
-- Concurrent processing with configurable limits
-- Real-time progress tracking
-
-## 🔧 Configuration
-
-Key configuration options in `.env`:
-
-- `MAX_CONCURRENT_CVS`: Number of CVs to process simultaneously
-- `MATCH_THRESHOLD`: Minimum score for candidate shortlisting
-- `EMBEDDING_MODEL`: Sentence transformer model for embeddings
-- `LLM_MODEL`: Language model for text processing
-
-## 📝 Data Formats
-
-### Job Description CSV Format
-```csv
-Job Title,Job Description
-Software Engineer,"Description: We are seeking..."
-```
-
-### CV Requirements
-- PDF format
-- Standard CV layouts supported
-- Multiple languages supported through spaCy models
-
-## 🤝 Contributing
-
-1. Fork the repository
-2. Create a feature branch
-3. Make your changes
-4. Add tests for new functionality
-5. Submit a pull request
-
-## 📄 License
-
-This project is licensed under the MIT License - see the LICENSE file for details.
-
-## 🙏 Acknowledgments
-
-- Hugging Face for providing excellent open-source models
-- spaCy team for NLP capabilities
-- FastAPI for the web framework
-- All contributors to the open-source AI community
-
-## 📞 Support
-
-For questions and support, please open an issue on GitHub or contact the development team.
+RecruitIQ is a production-grade, full-stack autonomous recruitment management platform. It transforms raw, unstructured job descriptions and candidate CVs (PDF, DOCX, TXT) into explainable AI-driven candidate rankings, automated shortlists, and tailored multi-round interview invitations.
 
 ---
 
-Built with ❤️ for the AI community
-## 🚀 
-Quick Start
-
-### Method 1: Command Line Interface (Recommended)
-
-The easiest way to use the system is through the CLI:
-
-```bash
-# Basic usage - process CVs with a job description
-python cli.py --cv-dir ./path/to/cvs --job-text "Software Engineer position requiring Python, React, and 5+ years experience..."
-
-# Using a job description file
-python cli.py --cv-dir ./cvs --job-file job_description.txt
-
-# Adjust matching threshold and candidate limit
-python cli.py --cv-dir ./cvs --job-file job.txt --threshold 80 --max-candidates 5
-
-# Send interview invitations automatically (requires email config)
-python cli.py --cv-dir ./cvs --job-file job.txt --send-emails --verbose
-```
-
-### Method 2: Web API
-
-1. **Start the web server**
-   ```bash
-   python main.py
-   ```
-
-2. **Access the API documentation**
-   - Open http://localhost:8000/docs in your browser
-   - Interactive API documentation with Swagger UI
-
-3. **Basic API workflow**
-   ```bash
-   # Upload job description
-   curl -X POST "http://localhost:8000/job-descriptions/" \
-        -H "Content-Type: application/json" \
-        -d '{"title": "Software Engineer", "description": "..."}'
-   
-   # Upload CV
-   curl -X POST "http://localhost:8000/candidates/upload-cv" \
-        -F "file=@cv.pdf" -F "process_immediately=true"
-   
-   # Get matches
-   curl "http://localhost:8000/matching/match-job/1?min_score=70"
-   ```
-
-### Method 3: Python API
-
-```python
-import asyncio
-from pathlib import Path
-from src.agents.orchestrator import recruitment_orchestrator, RecruitmentWorkflowConfig
-from src.models.schemas import ShortlistingCriteria
-
-async def run_recruitment():
-    config = RecruitmentWorkflowConfig(
-        cv_directory=Path("./cvs"),
-        job_descriptions=["Software Engineer position..."],
-        matching_threshold=70.0,
-        shortlisting_criteria=ShortlistingCriteria(max_candidates=10)
-    )
-    
-    result = await recruitment_orchestrator.run_complete_workflow(config)
-    print(f"Processed {result.processed_cvs} CVs, created {result.matches_created} matches")
-
-asyncio.run(run_recruitment())
-```
-
-## 📊 Example Output
-
-When you run the CLI, you'll see output like this:
+## Architecture Overview
 
 ```
-Starting AI Recruitment System workflow...
-Processing 50 CV files...
-Job description processing completed: 1 jobs analyzed
-Matching 45 candidates to 1 jobs...
-Shortlisting completed: 1 shortlists created
-
-============================================================
-RECRUITMENT WORKFLOW RESULTS
-============================================================
-Status: COMPLETED
-Progress: 100.0%
-
-Statistics:
-  CVs Processed: 45/50
-  Jobs Processed: 1/1
-  Matches Created: 23
-  Shortlists Created: 1
-  Invitations Sent: 5
-
-============================================================
-✅ Workflow completed successfully!
-
-Next steps:
-1. Review the match results in the database
-2. Check shortlisted candidates
-3. Follow up on interview invitations
+                          ┌─────────────────────────────┐
+                          │   React + Vite Frontend     │
+                          │   (http://localhost:5173)   │
+                          └──────────────┬──────────────┘
+                                         │ HTTP REST (JSON / Multipart)
+                                         ▼
+                          ┌─────────────────────────────┐
+                          │     FastAPI 0.110+ App      │
+                          │   (http://localhost:8000)   │
+                          └──────────────┬──────────────┘
+                                         │
+                 ┌───────────────────────┴───────────────────────┐
+                 ▼                                               ▼
+   ┌───────────────────────────┐                   ┌───────────────────────────┐
+   │    Agent Orchestrator     │                   │   Async SQLAlchemy 2.x    │
+   │  ┌──────────────────────┐ │                   │       Database Engine     │
+   │  │  CV Processing Agent │ │                   └─────────────┬─────────────┘
+   │  ├──────────────────────┤ │                                 │
+   │  │ Job Description Agent│ │                                 ▼
+   │  ├──────────────────────┤ │                   ┌───────────────────────────┐
+   │  │   AI Matching Engine │ │                   │    SQLite (aiosqlite)     │
+   │  ├──────────────────────┤ │                   │     (recruitment.db)      │
+   │  │  Shortlisting Agent  │ │                   └───────────────────────────┘
+   │  ├──────────────────────┤ │
+   │  │   Interview Agent    │ │
+   │  └──────────────────────┘ │
+   └───────────────────────────┘
 ```
 
-## ⚙️ Configuration
+---
 
-### Environment Variables
+## Core Capabilities & Features
 
-Create a `.env` file with the following optional configurations:
+1. **Job Description Parsing & Requirements Structuring**:
+   - Accepts manual text input or uploaded documents (.txt, .pdf, .docx).
+   - NLP extracts responsibilities, required skills, preferred skills, minimum experience years, education level, and work mode.
+2. **Multi-Format CV Ingestion & Processing**:
+   - Extracts text securely from PDF, Word (.docx), and Plain Text (.txt).
+   - Section segmentation parses candidate summaries, education history, work history, and certifications.
+   - Extracts contact details (name, email, phone).
+   - Calculates total experience in years and assigns levels: `FRESHER` (0–1y), `JUNIOR` (1–3y), `MID` (3–6y), `SENIOR` (6+y).
+3. **Explainable AI Matching Engine**:
+   - Generates semantic embeddings with `all-MiniLM-L6-v2` (`sentence-transformers`).
+   - Deterministic **TF-IDF + Cosine Similarity fallback** when offline or if PyTorch/Transformers dependencies are absent.
+   - Deterministic rule-based fallback if `spaCy` (`en_core_web_sm`) is absent.
+   - Multi-factor weighted formula (0–100 scale):
+     $$\text{Total Score} = (\text{Skills} \times 0.40) + (\text{Experience} \times 0.30) + (\text{Education} \times 0.20) + (\text{Additional} \times 0.10)$$
+   - Human-readable recruiter narrative explanations, explicit matched skills, missing skills, and actionable recommendations.
+   - Strictly unbiased: excludes protected attributes (age, gender, ethnicity, religion, etc.).
+4. **Automated Shortlisting & Curation**:
+   - Filters matches by minimum threshold (default 60%).
+   - Ranks candidates in descending score order.
+   - Provides recruiter status controls: `SHORTLISTED`, `REVIEW`, `REJECTED`, `PENDING`.
+5. **Multi-Stage Interview Management**:
+   - AI generation of tailored interview invitation emails for `Technical`, `Behavioral`, and `Final` rounds.
+   - Lifecycle tracking: `DRAFT`, `SENT`, `CANCELLED`, `COMPLETED`.
+   - Optional SMTP email dispatching; safely persists as `DRAFT` if SMTP is disabled.
+6. **Live Recruiter Dashboard**:
+   - Live aggregated metrics for total jobs, candidates, matches, shortlists, and scheduled interviews.
+   - Never uses mock counters; all statistics query SQLite directly.
 
-```env
-# Database
-DATABASE_URL=sqlite+aiosqlite:///./recruitment.db
+---
 
-# AI Models
-EMBEDDING_MODEL=all-MiniLM-L6-v2
-SPACY_MODEL=en_core_web_sm
+## Technology Stack
 
-# Matching Configuration
-MATCH_THRESHOLD=70.0
-SKILLS_WEIGHT=0.4
-EXPERIENCE_WEIGHT=0.3
-EDUCATION_WEIGHT=0.2
+### Backend
+- **Python 3.11+**
+- **FastAPI**: High-performance asynchronous REST API framework.
+- **Uvicorn**: Lightning-fast ASGI web server.
+- **SQLAlchemy 2.x & aiosqlite**: Asynchronous ORM and SQLite driver. Auto-creates `recruitment.db` on first startup.
+- **Pydantic v2 & pydantic-settings**: Robust data schema validation and environment management.
+- **Loguru**: Structured, rotating file and console logging (`logs/app.log`).
 
-# Email Configuration (for interview invitations)
-SMTP_SERVER=smtp.gmail.com
-SMTP_PORT=587
-SMTP_USERNAME=your-email@gmail.com
-SMTP_PASSWORD=your-app-password
-FROM_EMAIL=noreply@yourcompany.com
+### AI / NLP Layer
+- **sentence-transformers (`all-MiniLM-L6-v2`)**: High-speed semantic similarity embeddings.
+- **scikit-learn**: TF-IDF vectorization and cosine similarity fallback engine.
+- **spaCy (`en_core_web_sm`)**: Named Entity Recognition (NER) with regex rule-based fallback.
+- **NumPy**: Vectorized matrix computations.
 
-# Performance
-MAX_CONCURRENT_CVS=10
-BATCH_SIZE=50
+### File Extraction
+- **pypdf**: PDF document parsing.
+- **python-docx**: Microsoft Word document extraction.
+- **python-multipart**: Streaming multi-file uploads.
+
+### Frontend
+- **React 18** & **Vite**: Rapid, modern SPA architecture.
+- **Lucide React**: Clean, accessible SaaS icons.
+- **Native CSS3**: Responsive B2B dashboard theme with CSS variables, modal dialogs, and progress bars.
+
+---
+
+## Project Structure
+
+```
+ai-recruitment-system/
+├── main.py                     # Application entry point (Uvicorn launcher)
+├── config.py                   # Pydantic Settings & environment loader
+├── requirements.txt            # Python dependencies
+├── .env.example                # Configuration blueprint
+├── .gitignore                  # Git ignore rules
+├── README.md                   # Full documentation
+├── recruitment.db              # Auto-generated SQLite database (on startup)
+│
+├── data/
+│   ├── uploads/                # Temporary file uploads
+│   ├── cvs/                    # Securely stored candidate CVs
+│   └── temp/                   # Scratch processing space
+│
+├── logs/
+│   └── app.log                 # Rotating application logs
+│
+├── src/
+│   ├── api/
+│   │   ├── app.py              # FastAPI factory, CORS, exception handlers
+│   │   └── routes/
+│   │       ├── job_descriptions.py  # Job CRUD & demo seed
+│   │       ├── candidates.py        # CV upload & candidate pool
+│   │       ├── matching.py          # AI matching execution & results
+│   │       ├── shortlisting.py      # Shortlist ranking & status
+│   │       ├── interviews.py        # Interview drafts & sending
+│   │       └── dashboard.py         # Live analytics stats
+│   │
+│   ├── database/
+│   │   ├── database.py         # Async engine & session lifecycle
+│   │   └── models.py           # SQLAlchemy database models
+│   │
+│   ├── models/
+│   │   └── schemas.py          # Pydantic v2 schemas & validators
+│   │
+│   ├── agents/
+│   │   ├── cv_processing_agent.py   # Multi-format CV parser & NER
+│   │   ├── job_description_agent.py # Job requirements extraction
+│   │   ├── matching_agent.py        # Multi-factor explainable matching
+│   │   ├── shortlisting_agent.py    # Shortlist ranking algorithms
+│   │   ├── interview_agent.py       # Email invitation generator
+│   │   └── orchestrator.py          # Central workflow coordination
+│   │
+│   └── utils/
+│       ├── file_utils.py       # Safe storage & extension validators
+│       ├── text_utils.py       # Text cleaning, regex & skill sets
+│       └── logging_utils.py    # Loguru configuration
+│
+├── tests/
+│   ├── test_api.py             # End-to-end FastAPI endpoint tests
+│   └── test_matching.py        # Deterministic scoring tests
+│
+└── frontend/
+    ├── package.json            # Node dependencies
+    ├── vite.config.js          # Vite config
+    ├── index.html              # HTML shell
+    └── src/
+        ├── main.jsx            # React root
+        ├── App.jsx             # Main dashboard & state coordinator
+        ├── App.css             # SaaS styles & design tokens
+        ├── api.js              # Centralized client API service
+        └── components/
+            ├── Sidebar.jsx     # Navigation tabs & counts
+            ├── Header.jsx      # Top bar & action buttons
+            ├── Dashboard.jsx   # Metrics, charts & quick actions
+            ├── JobList.jsx     # Job opening cards & actions
+            ├── JobForm.jsx     # Job creation/edit modal
+            ├── JobDetails.jsx  # Structured requirements inspector
+            ├── CandidateList.jsx   # Talent pool table
+            ├── CandidateDetails.jsx# Candidate profile modal
+            ├── CVUpload.jsx    # Multi-file drag-and-drop uploader
+            ├── MatchingResults.jsx # Match rankings & score breakdown
+            ├── Shortlist.jsx   # Ranked shortlist with manual reviews
+            └── InterviewManager.jsx# Interview rounds & email manager
 ```
 
-### Email Setup (Optional)
+---
 
-To send interview invitations automatically:
+## Installation & Setup
 
-1. **Gmail Setup**
-   - Enable 2-factor authentication
-   - Generate an app password
-   - Use the app password in `SMTP_PASSWORD`
+### 1. Backend Setup
 
-2. **Other Email Providers**
-   - Update `SMTP_SERVER` and `SMTP_PORT`
-   - Use appropriate credentials
+Open PowerShell or terminal in the project directory:
 
-## 🧪 Testing
+```powershell
+# Create Python virtual environment
+python -m venv venv
 
-Run the test suite to verify everything is working:
+# Activate virtual environment (Windows)
+venv\Scripts\activate
 
-```bash
-# Run all tests
-python -m pytest
-
-# Run specific test categories
-python -m pytest tests/test_pdf_processing.py
-python -m pytest tests/test_job_description_agent.py
-python -m pytest tests/test_integration.py
-
-# Run with coverage
-python -m pytest --cov=src tests/
-```
-
-## 🔧 Troubleshooting
-
-### Common Issues
-
-1. **spaCy model not found**
-   ```bash
-   python -m spacy download en_core_web_sm
-   ```
-
-2. **Memory issues with large batches**
-   - Reduce `MAX_CONCURRENT_CVS` in config
-   - Process CVs in smaller batches
-
-3. **PDF processing errors**
-   - Ensure PDFs are not password-protected
-   - Check file permissions
-   - Try different PDF files to isolate issues
-
-4. **Email sending fails**
-   - Verify SMTP credentials
-   - Check firewall/network settings
-   - Test with a simple email client first
-
-### Performance Tips
-
-- **For large CV batches**: Increase `MAX_CONCURRENT_CVS` if you have sufficient RAM
-- **For better accuracy**: Use higher quality job descriptions with detailed requirements
-- **For faster processing**: Use SSD storage and ensure adequate RAM
-
-## 📈 Monitoring
-
-The system provides detailed logging and progress tracking:
-
-```bash
-# Enable verbose logging
-python cli.py --verbose --cv-dir ./cvs --job-file job.txt
-
-# Check system status via API
-curl http://localhost:8000/health
-curl http://localhost:8000/status
-```
-
-## 🤝 Contributing
-
-We welcome contributions! Please see our [Contributing Guidelines](CONTRIBUTING.md) for details.
-
-### Development Setup
-
-```bash
-# Install development dependencies
+# Install dependencies
 pip install -r requirements.txt
-pip install black isort flake8 mypy pytest pytest-cov
 
-# Run code formatting
-black src/ tests/
-isort src/ tests/
-
-# Run linting
-flake8 src/ tests/
-mypy src/
-
-# Run tests
-pytest tests/
+# (Optional) Download spaCy English model for enhanced NER
+python -m spacy download en_core_web_sm
 ```
+
+> **Note on Model Availability:** If `sentence-transformers` or `spaCy` cannot download due to network firewalls or offline environments, RecruitIQ automatically engages its **Scikit-Learn TF-IDF + Regex Rule Engine**. The system will start and run without errors.
+
+### 2. Configure Environment
+
+Copy `.env.example` to `.env` (optional; default settings will run out-of-the-box):
+
+```powershell
+cp .env.example .env
+```
+
+### 3. Run the Backend
+
+```powershell
+python main.py
+```
+- Backend starts at: `http://localhost:8000`
+- Interactive Swagger API Documentation: `http://localhost:8000/docs`
+- Health Check: `http://localhost:8000/health`
+
+### 4. Frontend Setup
+
+In a new terminal window:
+
+```powershell
+cd frontend
+npm install
+npm run dev
+```
+- Frontend application will open at: `http://localhost:5173`
+
+---
+
+## End-to-End Demo Workflow
+
+1. **Launch**: Start both backend and frontend as detailed above.
+2. **Open Application**: Navigate to `http://localhost:5173` in your browser.
+3. **Seed Sample Data**: Click **"Seed Demo Data"** in the top header.
+   - This creates the sample **Python Backend Developer** job opening.
+   - This parses and uploads the candidate profile for **Ajay Kumar** (3 years experience, FastAPI, SQL, Docker).
+4. **Create a Job Description**:
+   - Click **"Create Job"** in the top header.
+   - Enter a title (e.g. *Senior Full-Stack Engineer*) and description.
+   - RecruitIQ automatically parses skills, responsibilities, and experience requirements using NLP.
+5. **Upload Candidate CVs**:
+   - Click **"Upload CV"** in the header.
+   - Drag and drop any PDF, DOCX, or TXT resumes.
+   - Observe automatic skill extraction and experience classification in the **Candidates** tab.
+6. **Run AI Matching**:
+   - Navigate to the **AI Matching** tab via the sidebar.
+   - Select the target job opening from the dropdown.
+   - Click **"Run AI Matching"**.
+   - RecruitIQ evaluates candidates using semantic embeddings and skill analysis, rendering candidate cards sorted by score.
+7. **Inspect Match Analysis**:
+   - Click **"View Analysis"** on any candidate card.
+   - Review the detailed score weights (Skills 40%, Experience 30%, Education 20%, Semantic 10%), matched skills, missing skills, and the recruiter explanation.
+8. **Generate Shortlist**:
+   - Click **"Generate Shortlist"** to rank eligible candidates above the chosen score threshold.
+   - Switch candidate statuses between `SHORTLISTED`, `REVIEW`, and `REJECTED`.
+9. **Schedule Interview**:
+   - Click **"Schedule Interview"** next to any candidate.
+   - Select the round (`Technical`, `Behavioral`, or `Final`) and date.
+   - The AI generates a customized invitation letter.
+   - Click **"Send Invitation Email"** to dispatch via SMTP (or save as DRAFT if SMTP is offline).
+
+---
+
+## Running Automated Tests
+
+RecruitIQ includes an automated test suite verifying endpoints, deterministic matching score ranges, and error handling:
+
+```powershell
+pytest tests -v
+```
+
+---
+
+## API Documentation Reference
+
+| Method | Endpoint | Description |
+| :--- | :--- | :--- |
+| `GET` | `/` | System root and status |
+| `GET` | `/health` | Live database health probe |
+| `GET` | `/dashboard/stats` | Live aggregated system metrics |
+| `POST`| `/job-descriptions/` | Create and NLP-parse job description |
+| `GET` | `/job-descriptions/` | List all job descriptions |
+| `GET` | `/job-descriptions/{id}` | Retrieve single job description |
+| `PUT` | `/job-descriptions/{id}` | Update job description and re-parse |
+| `DELETE` | `/job-descriptions/{id}` | Delete job opening |
+| `POST`| `/job-descriptions/seed-demo` | Populate standard demo job & candidate |
+| `POST`| `/candidates/upload-cv` | Upload and parse single CV document |
+| `POST`| `/candidates/batch-upload` | Upload multiple CVs in one request |
+| `GET` | `/candidates/` | List candidate talent pool |
+| `GET` | `/candidates/{id}` | Retrieve candidate structured profile |
+| `DELETE`| `/candidates/{id}` | Delete candidate profile |
+| `POST`| `/matching/match-job/{job_id}` | **Run AI matching for all candidates against job** |
+| `POST`| `/matching/match/{job_id}/{candidate_id}` | Match single candidate against a job |
+| `GET` | `/matching/results/{job_id}` | Retrieve stored match rankings |
+| `POST`| `/shortlisting/{job_id}` | Generate ranked shortlist |
+| `GET` | `/shortlisting/{job_id}` | View ranked shortlist |
+| `PUT` | `/shortlisting/{id}` | Update candidate shortlist status |
+| `POST`| `/interviews/generate` | Generate tailored interview invitation draft |
+| `POST`| `/interviews/send/{id}` | Send interview invitation email |
+| `GET` | `/interviews/` | List scheduled interviews |
+| `PUT` | `/interviews/{id}` | Update interview details or status |
+| `DELETE`| `/interviews/{id}` | Remove interview record |
+
+---
+
+## License
+
+MIT License. Designed and engineered for high-performance talent acquisition.
+"# ai-recruitment-system" 

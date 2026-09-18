@@ -1,57 +1,35 @@
-"""Main application entry point for AI Recruitment System."""
-
-import asyncio
-import uvicorn
+import sys
 from pathlib import Path
+import uvicorn
 from loguru import logger
-
 from config import settings
-from src.api.app import create_app
-from src.database.database import init_database
+from src.utils.logging_utils import app_logger
 
-
-async def setup_application():
-    """Initialize application components."""
-    logger.info("Starting AI Recruitment System...")
-    
-    # Initialize database
-    await init_database()
-    logger.info("Database initialized successfully")
-    
-    # Create necessary directories
-    Path("./logs").mkdir(exist_ok=True)
-    Path("./data").mkdir(exist_ok=True)
-    Path("./data/uploads").mkdir(exist_ok=True)
-    Path("./data/cvs").mkdir(exist_ok=True)
-    Path("./data/temp").mkdir(exist_ok=True)
-    
-    logger.info("Application setup completed")
+# Ensure root directory is in sys.path
+root_dir = Path(__file__).resolve().parent
+if str(root_dir) not in sys.path:
+    sys.path.insert(0, str(root_dir))
 
 
 def main():
-    """Main application entry point."""
-    # Configure logging
-    logger.add(
-        settings.log_file,
-        rotation="10 MB",
-        retention="7 days",
-        level=settings.log_level,
-        format="{time:YYYY-MM-DD HH:mm:ss} | {level} | {name}:{function}:{line} | {message}"
-    )
-    
-    # Setup application
-    asyncio.run(setup_application())
-    
-    # Create FastAPI app
-    app = create_app()
-    
-    # Run the application
+    """RecruitIQ application entry point."""
+    logger.info("Initializing RecruitIQ System...")
+    logger.info(f"Host: {settings.HOST}:{settings.PORT}")
+    logger.info(f"Database: {settings.DATABASE_URL}")
+    logger.info(f"AI Model: {settings.EMBEDDING_MODEL}")
+    logger.info(f"NLP Model: {settings.SPACY_MODEL}")
+
+    # Ensure required runtime folders exist
+    settings.ensure_directories()
+
+    # Start Uvicorn server
     uvicorn.run(
-        app,
-        host=settings.host,
-        port=settings.port,
-        log_level=settings.log_level.lower(),
-        reload=settings.debug
+        "src.api.app:app",
+        host=settings.HOST,
+        port=settings.PORT,
+        reload=False,  # Set to False for stable runtime execution
+        log_level="info",
+        access_log=True,
     )
 
 

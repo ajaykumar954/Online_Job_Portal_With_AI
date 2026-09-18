@@ -1,1 +1,1 @@
-# AI Agents Module
+# AI and NLP Agents package

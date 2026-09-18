@@ -1,88 +1,58 @@
-"""Configuration management for AI Recruitment System."""
-
-import os
 from pathlib import Path
-from typing import Optional, List
-from pydantic_settings import BaseSettings
-from pydantic import Field
+from typing import Optional
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    """Application settings with environment variable support."""
-    
-    # Application
-    app_name: str = "AI Recruitment System"
-    app_version: str = "1.0.0"
-    debug: bool = Field(default=False, env="DEBUG")
-    
-    # Server
-    host: str = Field(default="0.0.0.0", env="HOST")
-    port: int = Field(default=8000, env="PORT")
-    
-    # Database
-    database_url: str = Field(default="sqlite+aiosqlite:///./recruitment.db", env="DATABASE_URL")
-    
-    # AI Models
-    embedding_model: str = Field(default="all-MiniLM-L6-v2", env="EMBEDDING_MODEL")
-    llm_model: str = Field(default="microsoft/DialoGPT-medium", env="LLM_MODEL")
-    spacy_model: str = Field(default="en_core_web_sm", env="SPACY_MODEL")
-    
-    # Processing
-    max_concurrent_cvs: int = Field(default=10, env="MAX_CONCURRENT_CVS")
-    batch_size: int = Field(default=50, env="BATCH_SIZE")
-    
-    # Matching
-    match_threshold: float = Field(default=0.8, env="MATCH_THRESHOLD")
-    skills_weight: float = Field(default=0.4, env="SKILLS_WEIGHT")
-    experience_weight: float = Field(default=0.3, env="EXPERIENCE_WEIGHT")
-    education_weight: float = Field(default=0.2, env="EDUCATION_WEIGHT")
-    additional_weight: float = Field(default=0.1, env="ADDITIONAL_WEIGHT")
-    
-    # Email
-    smtp_server: str = Field(default="smtp.gmail.com", env="SMTP_SERVER")
-    smtp_port: int = Field(default=587, env="SMTP_PORT")
-    smtp_username: Optional[str] = Field(default=None, env="SMTP_USERNAME")
-    smtp_password: Optional[str] = Field(default=None, env="SMTP_PASSWORD")
-    from_email: str = Field(default="noreply@airecruitment.com", env="FROM_EMAIL")
-    
-    # File Storage
-    upload_dir: Path = Field(default=Path("./data/uploads"), env="UPLOAD_DIR")
-    cv_dir: Path = Field(default=Path("./data/cvs"), env="CV_DIR")
-    temp_dir: Path = Field(default=Path("./data/temp"), env="TEMP_DIR")
-    
-    # Logging
-    log_level: str = Field(default="INFO", env="LOG_LEVEL")
-    log_file: Optional[str] = Field(default="./logs/app.log", env="LOG_FILE")
-    
-    # Security
-    secret_key: str = Field(default="your-secret-key-change-in-production", env="SECRET_KEY")
-    access_token_expire_minutes: int = Field(default=30, env="ACCESS_TOKEN_EXPIRE_MINUTES")
-    
-    # Performance
-    enable_caching: bool = Field(default=True, env="ENABLE_CACHING")
-    cache_ttl: int = Field(default=3600, env="CACHE_TTL")  # 1 hour
-    
-    class Config:
-        env_file = ".env"
-        env_file_encoding = "utf-8"
-        case_sensitive = False
+    # App Settings
+    DEBUG: bool = True
+    HOST: str = "0.0.0.0"
+    PORT: int = 8000
+    DATABASE_URL: str = "sqlite+aiosqlite:///./recruitment.db"
 
-    def __init__(self, **kwargs):
-        super().__init__(**kwargs)
-        # Create directories if they don't exist
-        self.upload_dir.mkdir(parents=True, exist_ok=True)
-        self.cv_dir.mkdir(parents=True, exist_ok=True)
-        self.temp_dir.mkdir(parents=True, exist_ok=True)
-        
-        # Create logs directory
-        if self.log_file:
-            Path(self.log_file).parent.mkdir(parents=True, exist_ok=True)
+    # AI & NLP Settings
+    EMBEDDING_MODEL: str = "all-MiniLM-L6-v2"
+    SPACY_MODEL: str = "en_core_web_sm"
+    MAX_CONCURRENT_CVS: int = 10
+    BATCH_SIZE: int = 50
+
+    # Matching Weights (must sum to 1.0)
+    SKILLS_WEIGHT: float = 0.4
+    EXPERIENCE_WEIGHT: float = 0.3
+    EDUCATION_WEIGHT: float = 0.2
+    ADDITIONAL_WEIGHT: float = 0.1
+    MATCH_THRESHOLD: float = 0.8
+
+    # Directories
+    UPLOAD_DIR: str = "./data/uploads"
+    CV_DIR: str = "./data/cvs"
+    TEMP_DIR: str = "./data/temp"
+
+    # Logging & Security
+    LOG_LEVEL: str = "INFO"
+    LOG_FILE: str = "./logs/app.log"
+    CACHE_TTL: int = 3600
+    SECRET_KEY: str = "change-this-in-production-secret-key-32chars"
+
+    # SMTP Email Configuration
+    SMTP_ENABLED: bool = False
+    SMTP_HOST: Optional[str] = None
+    SMTP_PORT: int = 587
+    SMTP_USERNAME: Optional[str] = None
+    SMTP_PASSWORD: Optional[str] = None
+    SMTP_FROM: Optional[str] = "recruitment@example.com"
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore"
+    )
+
+    def ensure_directories(self) -> None:
+        """Ensure all storage and log directories exist."""
+        for dir_path in [self.UPLOAD_DIR, self.CV_DIR, self.TEMP_DIR, Path(self.LOG_FILE).parent]:
+            Path(dir_path).mkdir(parents=True, exist_ok=True)
 
 
-# Global settings instance
 settings = Settings()
-
-
-def get_settings() -> Settings:
-    """Get application settings."""
-    return settings
+settings.ensure_directories()

@@ -1,389 +1,221 @@
-"""Candidate API endpoints."""
-
-import os
-import shutil
-import asyncio
-from typing import List, Optional
-from pathlib import Path
-
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form
+from datetime import datetime
+from typing import List, Dict, Any, Optional
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, status
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from sqlalchemy import select, delete
 from loguru import logger
 
 from src.database.database import get_db
-from src.database.models import Candidate as CandidateModel
+from src.database.models import Candidate, ProcessingBatch
 from src.models.schemas import (
-    CandidateProfile, CVUploadResponse, ErrorResponse, ProcessingStatus
+    CandidateResponse,
+    CVUploadResponse,
+    CandidateProfile,
 )
-from src.agents.cv_processing_agent import cv_processing_agent
-from config import settings
-
+from src.agents.orchestrator import orchestrator
+from src.utils.file_utils import save_uploaded_file
 
 router = APIRouter(prefix="/candidates", tags=["Candidates"])
 
 
-@router.post("/upload-cv", response_model=CVUploadResponse)
-async def upload_cv(
+@router.post("/upload-cv", response_model=CVUploadResponse, status_code=status.HTTP_201_CREATED)
+async def upload_candidate_cv(
     file: UploadFile = File(...),
-    process_immediately: bool = Form(True),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
 ):
-    """Upload a CV file."""
+    """
+    Upload a single candidate CV (PDF, DOCX, or TXT).
+    Processes with NLP, extracts skills, experience, education, contact info,
+    calculates experience level, and saves candidate to database.
+    """
     try:
-        # Validate file type
-        if not file.filename or not file.filename.lower().endswith('.pdf'):
-            raise HTTPException(status_code=400, detail="Only PDF files are supported")
-        
-        # Create unique filename
-        timestamp = str(int(asyncio.get_event_loop().time()))
-        safe_filename = f"{timestamp}_{file.filename}"
-        file_path = settings.cv_dir / safe_filename
-        
-        # Save file
-        with open(file_path, "wb") as buffer:
-            shutil.copyfileobj(file.file, buffer)
-        
-        file_size = file_path.stat().st_size
-        
-        logger.info(f"CV uploaded: {safe_filename} ({file_size} bytes)")
-        
-        # Process immediately if requested
-        if process_immediately:
-            try:
-                result = await cv_processing_agent.process_cv(file_path)
-                
-                if result.success and result.candidate_profile:
-                    # Save to database
-                    db_candidate = CandidateModel(
-                        name=result.candidate_profile.name,
-                        email=result.candidate_profile.contact_info.email,
-                        phone=result.candidate_profile.contact_info.phone,
-                        cv_file_path=str(file_path),
-                        structured_data=result.candidate_profile.dict(),
-                        total_experience_years=result.candidate_profile.total_experience_years,
-                        location=result.candidate_profile.contact_info.location,
-                        current_job_title=result.candidate_profile.work_experience[0].job_title if result.candidate_profile.work_experience else None,
-                        processing_status=ProcessingStatus.COMPLETED
-                    )
-                    
-                    db.add(db_candidate)
-                    await db.commit()
-                    await db.refresh(db_candidate)
-                    
-                    logger.info(f"Candidate processed and saved: {result.candidate_profile.name}")
-                else:
-                    logger.warning(f"CV processing failed: {result.error_message}")
-                    
-            except Exception as e:
-                logger.error(f"Error processing CV: {e}")
-                # Continue with upload response even if processing fails
-        
-        return CVUploadResponse(
-            filename=safe_filename,
-            file_path=str(file_path),
-            file_size=file_size
-        )
-        
-    except Exception as e:
-        logger.error(f"Error uploading CV: {e}")
-        raise HTTPException(status_code=500, detail=f"Failed to upload CV: {str(e)}")
+        orig_name, file_path, file_size = await save_uploaded_file(file)
 
-
-@router.post("/batch-upload", response_model=List[CVUploadResponse])
-async def batch_upload_cvs(
-    files: List[UploadFile] = File(...),
-    process_immediately: bool = Form(False),
-    db: AsyncSession = Depends(get_db)
-):
-    """Upload multiple CV files."""
-    try:
-        if len(files) > 100:
-            raise HTTPException(status_code=400, detail="Maximum 100 files per batch")
-        
-        logger.info(f"Batch uploading {len(files)} CV files")
-        
-        upload_results = []
-        
-        for file in files:
-            try:
-                # Validate file
-                if not file.filename or not file.filename.lower().endswith('.pdf'):
-                    logger.warning(f"Skipping non-PDF file: {file.filename}")
-                    continue
-                
-                # Create unique filename
-                timestamp = str(int(asyncio.get_event_loop().time() * 1000000))  # Microseconds for uniqueness
-                safe_filename = f"{timestamp}_{file.filename}"
-                file_path = settings.cv_dir / safe_filename
-                
-                # Save file
-                with open(file_path, "wb") as buffer:
-                    shutil.copyfileobj(file.file, buffer)
-                
-                file_size = file_path.stat().st_size
-                
-                upload_results.append(CVUploadResponse(
-                    filename=safe_filename,
-                    file_path=str(file_path),
-                    file_size=file_size
-                ))
-                
-            except Exception as e:
-                logger.error(f"Error uploading file {file.filename}: {e}")
-                continue
-        
-        # Process immediately if requested
-        if process_immediately and upload_results:
-            try:
-                file_paths = [result.file_path for result in upload_results]
-                processing_results = await cv_processing_agent.batch_process_cvs(file_paths)
-                
-                # Save successful results to database
-                for i, result in enumerate(processing_results):
-                    if result.success and result.candidate_profile:
-                        try:
-                            db_candidate = CandidateModel(
-                                name=result.candidate_profile.name,
-                                email=result.candidate_profile.contact_info.email,
-                                phone=result.candidate_profile.contact_info.phone,
-                                cv_file_path=file_paths[i],
-                                structured_data=result.candidate_profile.dict(),
-                                total_experience_years=result.candidate_profile.total_experience_years,
-                                location=result.candidate_profile.contact_info.location,
-                                current_job_title=result.candidate_profile.work_experience[0].job_title if result.candidate_profile.work_experience else None,
-                                processing_status=ProcessingStatus.COMPLETED
-                            )
-                            
-                            db.add(db_candidate)
-                            
-                        except Exception as e:
-                            logger.error(f"Error saving candidate {i}: {e}")
-                            continue
-                
-                await db.commit()
-                logger.info(f"Batch processing completed for {len(upload_results)} files")
-                
-            except Exception as e:
-                logger.error(f"Error in batch processing: {e}")
-        
-        return upload_results
-        
-    except Exception as e:
-        logger.error(f"Error in batch upload: {e}")
-        raise HTTPException(status_code=500, detail=f"Failed to upload files: {str(e)}")
-
-
-@router.post("/process/{candidate_id}")
-async def process_candidate_cv(
-    candidate_id: int,
-    db: AsyncSession = Depends(get_db)
-):
-    """Process a candidate's CV that was uploaded but not processed."""
-    try:
-        # Get candidate
-        result = await db.execute(
-            select(CandidateModel).where(CandidateModel.id == candidate_id)
-        )
-        
-        candidate = result.scalar_one_or_none()
-        
-        if not candidate:
-            raise HTTPException(status_code=404, detail="Candidate not found")
-        
-        if candidate.processing_status == ProcessingStatus.COMPLETED:
-            raise HTTPException(status_code=400, detail="Candidate already processed")
-        
-        # Update status to processing
-        candidate.processing_status = ProcessingStatus.PROCESSING
-        await db.commit()
-        
+        # Parse CV using agent
         try:
-            # Process CV
-            processing_result = await cv_processing_agent.process_cv(candidate.cv_file_path)
-            
-            if processing_result.success and processing_result.candidate_profile:
-                # Update candidate with processed data
-                candidate.name = processing_result.candidate_profile.name
-                candidate.email = processing_result.candidate_profile.contact_info.email
-                candidate.phone = processing_result.candidate_profile.contact_info.phone
-                candidate.structured_data = processing_result.candidate_profile.dict()
-                candidate.total_experience_years = processing_result.candidate_profile.total_experience_years
-                candidate.location = processing_result.candidate_profile.contact_info.location
-                candidate.current_job_title = processing_result.candidate_profile.work_experience[0].job_title if processing_result.candidate_profile.work_experience else None
-                candidate.processing_status = ProcessingStatus.COMPLETED
-                candidate.processing_error = None
-                
-                await db.commit()
-                
-                logger.info(f"Candidate {candidate_id} processed successfully")
-                
-                return {"message": "Candidate processed successfully", "candidate_name": processing_result.candidate_profile.name}
-            else:
-                # Update with error
-                candidate.processing_status = ProcessingStatus.FAILED
-                candidate.processing_error = processing_result.error_message
-                await db.commit()
-                
-                raise HTTPException(status_code=500, detail=f"Processing failed: {processing_result.error_message}")
-                
-        except Exception as e:
-            # Update with error
-            candidate.processing_status = ProcessingStatus.FAILED
-            candidate.processing_error = str(e)
-            await db.commit()
-            raise
-        
+            profile: CandidateProfile = orchestrator.process_cv(
+                file_path=file_path,
+                original_filename=orig_name,
+            )
+            proc_status = "COMPLETED"
+            message = "CV parsed and structured successfully."
+        except Exception as parse_err:
+            logger.error(f"Error extracting structure from '{orig_name}': {parse_err}")
+            profile = CandidateProfile(
+                name=orig_name.rsplit(".", 1)[0].replace("_", " ").title(),
+                summary=f"Extraction failed: {str(parse_err)}",
+            )
+            proc_status = "FAILED"
+            message = f"CV saved but parsing encountered error: {str(parse_err)}"
+
+        candidate = Candidate(
+            name=profile.name,
+            email=profile.contact_info.email,
+            phone=profile.contact_info.phone,
+            file_name=orig_name,
+            file_path=file_path,
+            structured_data=profile.model_dump(),
+            processing_status=proc_status,
+            created_at=datetime.utcnow(),
+            updated_at=datetime.utcnow(),
+        )
+
+        db.add(candidate)
+        await db.commit()
+        await db.refresh(candidate)
+
+        profile.id = candidate.id
+
+        logger.info(f"Saved Candidate #{candidate.id} '{candidate.name}' ({proc_status})")
+
+        return CVUploadResponse(
+            candidate_id=candidate.id,
+            name=candidate.name,
+            email=candidate.email,
+            file_name=candidate.file_name,
+            processing_status=candidate.processing_status,
+            message=message,
+            profile=profile,
+        )
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"Error processing candidate {candidate_id}: {e}")
-        raise HTTPException(status_code=500, detail=f"Failed to process candidate: {str(e)}")
+        logger.error(f"Unhandled error in CV upload: {e}")
+        await db.rollback()
+        raise HTTPException(status_code=500, detail=f"CV upload failed: {str(e)}")
 
 
-@router.get("/", response_model=List[CandidateProfile])
+@router.post("/batch-upload", response_model=List[CVUploadResponse], status_code=status.HTTP_201_CREATED)
+async def batch_upload_cvs(
+    files: List[UploadFile] = File(...),
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Upload and parse multiple CV documents concurrently.
+    Individual file failures do not crash the batch.
+    """
+    if not files:
+        raise HTTPException(status_code=400, detail="No files provided in batch upload.")
+
+    results: List[CVUploadResponse] = []
+
+    # Create batch record
+    batch = ProcessingBatch(
+        batch_type="CV_UPLOAD",
+        total_items=len(files),
+        processed_items=0,
+        status="PROCESSING",
+        created_at=datetime.utcnow(),
+    )
+    db.add(batch)
+    await db.commit()
+    await db.refresh(batch)
+
+    for file in files:
+        try:
+            orig_name, file_path, _ = await save_uploaded_file(file)
+            try:
+                profile = orchestrator.process_cv(file_path=file_path, original_filename=orig_name)
+                proc_status = "COMPLETED"
+                msg = "Processed successfully."
+            except Exception as pe:
+                profile = CandidateProfile(
+                    name=orig_name.rsplit(".", 1)[0].replace("_", " ").title(),
+                    summary=f"Parsing error: {str(pe)}"
+                )
+                proc_status = "FAILED"
+                msg = f"Failed to parse CV content: {str(pe)}"
+
+            cand = Candidate(
+                name=profile.name,
+                email=profile.contact_info.email,
+                phone=profile.contact_info.phone,
+                file_name=orig_name,
+                file_path=file_path,
+                structured_data=profile.model_dump(),
+                processing_status=proc_status,
+                created_at=datetime.utcnow(),
+                updated_at=datetime.utcnow(),
+            )
+            db.add(cand)
+            await db.commit()
+            await db.refresh(cand)
+
+            profile.id = cand.id
+            batch.processed_items += 1
+
+            results.append(
+                CVUploadResponse(
+                    candidate_id=cand.id,
+                    name=cand.name,
+                    email=cand.email,
+                    file_name=cand.file_name,
+                    processing_status=cand.processing_status,
+                    message=msg,
+                    profile=profile,
+                )
+            )
+        except Exception as e:
+            logger.error(f"Failed to process file '{file.filename}' in batch: {e}")
+            batch.processed_items += 1
+
+    batch.status = "COMPLETED"
+    batch.completed_at = datetime.utcnow()
+    await db.commit()
+
+    return results
+
+
+@router.get("/", response_model=List[CandidateResponse])
 async def list_candidates(
     skip: int = 0,
     limit: int = 100,
-    status: Optional[ProcessingStatus] = None,
-    db: AsyncSession = Depends(get_db)
+    status_filter: Optional[str] = None,
+    db: AsyncSession = Depends(get_db),
 ):
-    """List all candidates."""
-    try:
-        query = select(CandidateModel).offset(skip).limit(limit).order_by(CandidateModel.created_at.desc())
-        
-        if status:
-            query = query.where(CandidateModel.processing_status == status)
-        
-        result = await db.execute(query)
-        candidates = result.scalars().all()
-        
-        # Convert to candidate profiles
-        candidate_profiles = []
-        for candidate in candidates:
-            try:
-                if candidate.structured_data and isinstance(candidate.structured_data, dict):
-                    profile = CandidateProfile(**candidate.structured_data)
-                    candidate_profiles.append(profile)
-            except Exception as e:
-                logger.warning(f"Error parsing candidate {candidate.id}: {e}")
-                continue
-        
-        return candidate_profiles
-        
-    except Exception as e:
-        logger.error(f"Error listing candidates: {e}")
-        raise HTTPException(status_code=500, detail="Failed to retrieve candidates")
+    """List candidates with optional status filter, newest first."""
+    stmt = select(Candidate).order_by(Candidate.created_at.desc())
+    if status_filter:
+        stmt = stmt.where(Candidate.processing_status == status_filter.upper())
+    stmt = stmt.offset(skip).limit(limit)
+
+    result = await db.execute(stmt)
+    return result.scalars().all()
 
 
-@router.get("/{candidate_id}", response_model=CandidateProfile)
+@router.get("/{candidate_id}", response_model=CandidateResponse)
 async def get_candidate(
     candidate_id: int,
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
 ):
-    """Get a specific candidate by ID."""
-    try:
-        result = await db.execute(
-            select(CandidateModel).where(CandidateModel.id == candidate_id)
-        )
-        
-        candidate = result.scalar_one_or_none()
-        
-        if not candidate:
-            raise HTTPException(status_code=404, detail="Candidate not found")
-        
-        # Convert to candidate profile
-        if candidate.structured_data and isinstance(candidate.structured_data, dict):
-            return CandidateProfile(**candidate.structured_data)
-        else:
-            raise HTTPException(status_code=500, detail="Invalid candidate data")
-        
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"Error retrieving candidate {candidate_id}: {e}")
-        raise HTTPException(status_code=500, detail="Failed to retrieve candidate")
+    """Get single candidate by ID with full structured profile."""
+    if candidate_id <= 0:
+        raise HTTPException(status_code=400, detail="Invalid candidate ID.")
+
+    stmt = select(Candidate).where(Candidate.id == candidate_id)
+    result = await db.execute(stmt)
+    cand = result.scalar_one_or_none()
+    if not cand:
+        raise HTTPException(status_code=404, detail=f"Candidate #{candidate_id} not found.")
+    return cand
 
 
-@router.delete("/{candidate_id}")
+@router.delete("/{candidate_id}", status_code=status.HTTP_200_OK)
 async def delete_candidate(
     candidate_id: int,
-    delete_file: bool = False,
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
 ):
-    """Delete a candidate."""
-    try:
-        # Get candidate
-        result = await db.execute(
-            select(CandidateModel).where(CandidateModel.id == candidate_id)
-        )
-        
-        candidate = result.scalar_one_or_none()
-        
-        if not candidate:
-            raise HTTPException(status_code=404, detail="Candidate not found")
-        
-        # Delete file if requested
-        if delete_file and candidate.cv_file_path:
-            try:
-                file_path = Path(candidate.cv_file_path)
-                if file_path.exists():
-                    file_path.unlink()
-                    logger.info(f"Deleted CV file: {candidate.cv_file_path}")
-            except Exception as e:
-                logger.warning(f"Error deleting CV file: {e}")
-        
-        # Delete candidate from database
-        await db.delete(candidate)
-        await db.commit()
-        
-        logger.info(f"Candidate {candidate_id} deleted successfully")
-        
-        return {"message": "Candidate deleted successfully"}
-        
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"Error deleting candidate {candidate_id}: {e}")
-        await db.rollback()
-        raise HTTPException(status_code=500, detail=f"Failed to delete candidate: {str(e)}")
+    """Delete candidate and their associated match results."""
+    if candidate_id <= 0:
+        raise HTTPException(status_code=400, detail="Invalid candidate ID.")
 
+    stmt = select(Candidate).where(Candidate.id == candidate_id)
+    result = await db.execute(stmt)
+    cand = result.scalar_one_or_none()
+    if not cand:
+        raise HTTPException(status_code=404, detail=f"Candidate #{candidate_id} not found.")
 
-@router.get("/{candidate_id}/cv-file")
-async def download_cv_file(
-    candidate_id: int,
-    db: AsyncSession = Depends(get_db)
-):
-    """Download the original CV file for a candidate."""
-    try:
-        # Get candidate
-        result = await db.execute(
-            select(CandidateModel).where(CandidateModel.id == candidate_id)
-        )
-        
-        candidate = result.scalar_one_or_none()
-        
-        if not candidate:
-            raise HTTPException(status_code=404, detail="Candidate not found")
-        
-        if not candidate.cv_file_path:
-            raise HTTPException(status_code=404, detail="CV file not found")
-        
-        file_path = Path(candidate.cv_file_path)
-        
-        if not file_path.exists():
-            raise HTTPException(status_code=404, detail="CV file no longer exists")
-        
-        from fastapi.responses import FileResponse
-        
-        return FileResponse(
-            path=str(file_path),
-            filename=f"{candidate.name}_CV.pdf" if candidate.name else "CV.pdf",
-            media_type="application/pdf"
-        )
-        
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"Error downloading CV for candidate {candidate_id}: {e}")
-        raise HTTPException(status_code=500, detail="Failed to download CV file")
+    await db.delete(cand)
+    await db.commit()
+    logger.info(f"Deleted Candidate #{candidate_id}")
+    return {"message": f"Candidate #{candidate_id} deleted successfully.", "id": candidate_id}

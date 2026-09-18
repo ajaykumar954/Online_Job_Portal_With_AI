@@ -1,1 +1,1 @@
-# Tests Module
+# Test suite for RecruitIQ
