@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     # AI & NLP Settings
     EMBEDDING_MODEL: str = "all-MiniLM-L6-v2"
     SPACY_MODEL: str = "en_core_web_sm"
+    LIGHTWEIGHT_MODE: bool = False
     MAX_CONCURRENT_CVS: int = 10
     BATCH_SIZE: int = 50
 

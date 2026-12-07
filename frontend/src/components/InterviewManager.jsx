@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   CalendarCheck,
   Send,
@@ -33,6 +33,16 @@ export default function InterviewManager({
     scheduled_at: '',
     custom_notes: '',
   });
+
+  useEffect(() => {
+    if (modalState?.isOpen) {
+      setActiveForm((prev) => ({
+        ...prev,
+        candidate_id: modalState.candidateId || prev.candidate_id || (candidates && candidates[0]?.id) || '',
+        job_description_id: modalState.jobId || prev.job_description_id || (jobs && jobs[0]?.id) || '',
+      }));
+    }
+  }, [modalState?.isOpen, modalState?.candidateId, modalState?.jobId, candidates, jobs]);
 
   const getStatusBadge = (status) => {
     switch (status) {
@@ -139,6 +149,7 @@ export default function InterviewManager({
                 scheduled_at: '',
                 custom_notes: '',
               });
+              onCloseModal(false);
             }}
             style={{ marginTop: '12px' }}
           >

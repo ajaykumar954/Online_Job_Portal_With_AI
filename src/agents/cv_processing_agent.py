@@ -45,10 +45,13 @@ class CVProcessingAgent:
 
     def __init__(self):
         self.nlp = None
-        self._init_spacy()
+        self._spacy_attempted = False
 
     def _init_spacy(self):
-        """Attempt to load spaCy model with graceful fallback."""
+        """Attempt to load spaCy model lazily with graceful fallback."""
+        if self._spacy_attempted:
+            return
+        self._spacy_attempted = True
         try:
             import spacy
             from config import settings
@@ -65,18 +68,36 @@ class CVProcessingAgent:
         header_text = sections.get("header", "")
         candidate_lines = [line.strip() for line in (header_text or text).split("\n") if line.strip()]
 
+        if self.nlp is None and not self._spacy_attempted:
+            self._init_spacy()
+
         # Try spaCy NER if available
         if self.nlp:
             # Check first 300 characters
             snippet = "\n".join(candidate_lines[:5])
             doc = self.nlp(snippet)
-            for ent in doc.ents:
+            ents = getattr(doc, "ents", [])
+            try:
+                iter(ents)
+            except TypeError:
+                ents = []
+            for ent in ents:
                 if ent.label_ == "PERSON":
                     clean_name = ent.text.strip()
                     if "\n" in clean_name:
                         clean_name = clean_name.split("\n")[0].strip()
-                    # Filter out common false positives
-                    if 2 <= len(clean_name.split()) <= 4 and not any(k in clean_name.lower() for k in ["curriculum", "resume", "cv", "profile", "engineer", "developer", "software"]):
+                    lowered = clean_name.lower()
+                    # Filter out false positives, URLs, emails, and labels
+                    invalid_tokens = [
+                        "curriculum", "resume", "cv", "profile", "engineer",
+                        "developer", "software", "http", "www", ".com", ".in",
+                        ".org", ".net", "website", "email", "@",
+                    ]
+                    if (
+                        2 <= len(clean_name.split()) <= 4
+                        and not any(ch.isdigit() or ch in ":/\\" for ch in clean_name)
+                        and not any(k in lowered for k in invalid_tokens)
+                    ):
                         return clean_name
 
         # Fallback: inspect top non-empty lines

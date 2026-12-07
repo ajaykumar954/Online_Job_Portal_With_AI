@@ -279,6 +279,24 @@ pytest tests -v
 
 ---
 
+## Deploying on Render
+
+RecruitIQ is ready for one-click or manual deployment on **Render** using either **Blueprint (`render.yaml`)**, **Native Python**, or **Docker**:
+
+1. **Blueprint (`render.yaml`) — Recommended:**
+   - Push the repository to GitHub.
+   - In Render Dashboard, click **New + -> Blueprint** and select your repository.
+   - Render automatically reads `render.yaml`, runs `./build.sh` (installs lightweight dependencies, downloads `en_core_web_sm`, and builds `frontend/dist`), and starts FastAPI serving both the API and the React UI on `$PORT`.
+2. **Manual Python Web Service:**
+   - **Build Command:** `chmod +x build.sh && ./build.sh`
+   - **Start Command:** `uvicorn src.api.app:app --host 0.0.0.0 --port $PORT`
+   - **Health Check Path:** `/health`
+   - **Environment Variables:** `DEBUG=false`, `LIGHTWEIGHT_MODE=true`, `PYTHON_VERSION=3.11.9`, `NODE_VERSION=20.11.1`
+3. **Docker Web Service:**
+   - Render builds the multi-stage `Dockerfile` (which compiles `frontend/dist` and installs lightweight ML dependencies so it runs comfortably within Render's 512 MB Free Tier RAM).
+
+---
+
 ## API Documentation Reference
 
 | Method | Endpoint | Description |

@@ -6,7 +6,12 @@ export default function CandidateDetails({ isOpen, onClose, candidate }) {
 
   const data = candidate.structured_data || {};
   const contact = data.contact_info || {};
-  const skills = data.skills || [];
+  const rawSkills = data.skills;
+  const skills = Array.isArray(rawSkills)
+    ? rawSkills
+    : rawSkills && typeof rawSkills === 'object'
+      ? [...(rawSkills.technical || []), ...(rawSkills.tools || []), ...(rawSkills.languages || []), ...(rawSkills.domain || []), ...(rawSkills.soft || [])]
+      : [];
   const expYears = data.total_experience_years || 0;
   const expLevel = data.experience_level || 'FRESHER';
   const workExps = data.work_experience || [];
@@ -116,10 +121,10 @@ export default function CandidateDetails({ isOpen, onClose, candidate }) {
                       borderRadius: '0 var(--radius-sm) var(--radius-sm) 0',
                     }}
                   >
-                    <div style={{ fontWeight: 600, fontSize: '0.88rem' }}>{w.title || 'Role'}</div>
+                    <div style={{ fontWeight: 600, fontSize: '0.88rem' }}>{w.title || w.job_title || 'Role'}</div>
                     {w.company && (
                       <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                        {w.company} {w.duration ? `• ${w.duration}` : ''}
+                        {w.company} {w.duration ? `• ${w.duration}` : w.duration_months ? `• ${w.duration_months} mos` : ''}
                       </div>
                     )}
                     {w.description && (

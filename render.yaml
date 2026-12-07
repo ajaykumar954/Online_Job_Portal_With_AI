@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: recruitiq-ai-recruitment
+    runtime: python
+    plan: free
+    buildCommand: chmod +x build.sh && ./build.sh
+    startCommand: uvicorn src.api.app:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.9
+      - key: NODE_VERSION
+        value: 20.11.1
+      - key: DEBUG
+        value: "false"
+      - key: LIGHTWEIGHT_MODE
+        value: "true"
+      - key: DATABASE_URL
+        value: sqlite+aiosqlite:///./data/recruitment.db
+      - key: LOG_LEVEL
+        value: INFO
+      - key: SECRET_KEY
+        generateValue: true

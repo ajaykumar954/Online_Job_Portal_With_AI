@@ -215,7 +215,7 @@ class ScoreBreakdown(BaseModel):
     experience_score: float
     education_score: float
     additional_score: float
-    semantic_similarity: float
+    semantic_similarity: float = 0.0
     skills_weight: float = 0.4
     experience_weight: float = 0.3
     education_weight: float = 0.2

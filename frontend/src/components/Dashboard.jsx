@@ -211,7 +211,12 @@ export default function Dashboard({
                 </thead>
                 <tbody>
                   {stats.recent_candidates.map((c) => {
-                    const skills = c.structured_data?.skills || [];
+                    const rawSkills = c.structured_data?.skills;
+                    const skills = Array.isArray(rawSkills)
+                      ? rawSkills
+                      : rawSkills && typeof rawSkills === 'object'
+                        ? [...(rawSkills.technical || []), ...(rawSkills.tools || []), ...(rawSkills.languages || [])]
+                        : [];
                     return (
                       <tr key={c.id} onClick={() => onNavigate('candidates')} style={{ cursor: 'pointer' }}>
                         <td>

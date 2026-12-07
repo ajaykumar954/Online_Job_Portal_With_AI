@@ -1,8 +1,10 @@
 from contextlib import asynccontextmanager
+from pathlib import Path
 from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.exceptions import RequestValidationError
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 from loguru import logger
 
@@ -80,8 +82,18 @@ def create_app() -> FastAPI:
         )
 
     # Root & Health Endpoints
+    frontend_dist_dir = Path(__file__).resolve().parent.parent.parent / "frontend" / "dist"
+    frontend_index_file = frontend_dist_dir / "index.html"
+    frontend_assets_dir = frontend_dist_dir / "assets"
+
+    if frontend_assets_dir.exists():
+        app.mount("/assets", StaticFiles(directory=str(frontend_assets_dir)), name="frontend-assets")
+
     @app.get("/", tags=["System"])
-    async def root():
+    async def root(request: Request):
+        accept = request.headers.get("accept", "")
+        if "text/html" in accept and frontend_index_file.exists():
+            return FileResponse(str(frontend_index_file))
         return {
             "message": "Welcome to RecruitIQ",
             "version": "1.0.0",

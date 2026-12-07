@@ -25,6 +25,25 @@ async def test_root_endpoint():
 
 
 @pytest.mark.asyncio
+async def test_root_serves_frontend_html_for_browser():
+    """Verify GET / serves built React UI when browser sends Accept: text/html."""
+    from pathlib import Path
+    from src.database.database import _normalize_db_url
+
+    assert _normalize_db_url("postgres://u:p@h/db") == "postgresql+asyncpg://u:p@h/db"
+    assert _normalize_db_url("postgresql://u:p@h/db") == "postgresql+asyncpg://u:p@h/db"
+    assert _normalize_db_url("sqlite+aiosqlite:///./recruitment.db") == "sqlite+aiosqlite:///./recruitment.db"
+
+    dist_index = Path(__file__).resolve().parent.parent / "frontend" / "dist" / "index.html"
+    if dist_index.exists():
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+            res = await ac.get("/", headers={"Accept": "text/html"})
+            assert res.status_code == 200
+            assert "text/html" in res.headers.get("content-type", "")
+            assert '<div id="root">' in res.text
+
+
+@pytest.mark.asyncio
 async def test_health_check_endpoint():
     """Verify GET /health returns database connection health."""
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:

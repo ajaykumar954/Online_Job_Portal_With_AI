@@ -13,7 +13,7 @@ from src.agents.matching_agent import matching_agent
 from src.agents.shortlisting_agent import shortlisting_agent
 from src.agents.interview_agent import interview_agent
 from src.agents.orchestrator import recruitment_orchestrator, RecruitmentWorkflowConfig
-from src.models.schemas import ShortlistingCriteria, CategorizedSkills
+from src.models.schemas import ShortlistingCriteria, CategorizedSkills, ExperienceLevel
 
 class TestIntegration:
     """Integration tests for the complete recruitment workflow."""

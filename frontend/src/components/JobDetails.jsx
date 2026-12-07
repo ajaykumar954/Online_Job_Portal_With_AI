@@ -4,10 +4,17 @@ import { X, Briefcase, Calendar, MapPin, Sparkles, CheckCircle2 } from 'lucide-r
 export default function JobDetails({ isOpen, onClose, job, onRunMatching }) {
   if (!isOpen || !job) return null;
 
+  const toList = (val) => {
+    if (Array.isArray(val)) return val;
+    if (val && typeof val === 'object') {
+      return [...(val.technical || []), ...(val.tools || []), ...(val.languages || []), ...(val.domain || []), ...(val.soft || [])];
+    }
+    return [];
+  };
   const reqs = job.structured_data?.requirements || {};
-  const requiredSkills = reqs.required_skills || [];
-  const preferredSkills = reqs.preferred_skills || [];
-  const responsibilities = reqs.responsibilities || [];
+  const requiredSkills = toList(reqs.required_skills);
+  const preferredSkills = toList(reqs.preferred_skills);
+  const responsibilities = Array.isArray(reqs.responsibilities) ? reqs.responsibilities : [];
 
   return (
     <div className="modal-overlay" onClick={onClose}>

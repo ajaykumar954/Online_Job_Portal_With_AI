@@ -19,11 +19,22 @@ class MatchingAgent:
 
     def __init__(self):
         self.embedding_model = None
-        self.model_backend = "none"
-        self._init_model()
+        self.model_backend = "lazy"
+        self._model_initialized = False
 
     def _init_model(self):
-        """Try loading sentence-transformers from local cache or fall back to TF-IDF immediately without hanging."""
+        """Try loading sentence-transformers lazily from local cache or fall back to TF-IDF immediately."""
+        if self._model_initialized:
+            return
+        self._model_initialized = True
+
+        import os
+        if getattr(settings, "LIGHTWEIGHT_MODE", False) or os.environ.get("RENDER") == "true":
+            logger.info("Lightweight/Render mode enabled: using Scikit-Learn TF-IDF + Cosine Similarity engine.")
+            self.embedding_model = None
+            self.model_backend = "scikit-learn-tfidf"
+            return
+
         try:
             from sentence_transformers import SentenceTransformer
             logger.info(f"Checking SentenceTransformer model: {settings.EMBEDDING_MODEL}")
@@ -42,6 +53,9 @@ class MatchingAgent:
         """Compute cosine similarity between two texts using either embeddings or TF-IDF."""
         if not text_a.strip() or not text_b.strip():
             return 0.0
+
+        if self.embedding_model is None and not self._model_initialized:
+            self._init_model()
 
         if self.embedding_model is not None:
             try:

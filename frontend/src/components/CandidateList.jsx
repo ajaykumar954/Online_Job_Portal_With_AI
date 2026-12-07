@@ -20,9 +20,17 @@ export default function CandidateList({
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
 
+  const toSkillList = (raw) => {
+    if (Array.isArray(raw)) return raw;
+    if (raw && typeof raw === 'object') {
+      return [...(raw.technical || []), ...(raw.tools || []), ...(raw.languages || []), ...(raw.domain || []), ...(raw.soft || [])];
+    }
+    return [];
+  };
+
   const filtered = (candidates || []).filter((c) => {
     const term = searchTerm.toLowerCase();
-    const skills = (c.structured_data?.skills || []).map((s) => s.toLowerCase());
+    const skills = toSkillList(c.structured_data?.skills).map((s) => String(s).toLowerCase());
     const matchesSearch =
       (c.name && c.name.toLowerCase().includes(term)) ||
       (c.email && c.email.toLowerCase().includes(term)) ||
@@ -138,7 +146,7 @@ export default function CandidateList({
             <tbody>
               {filtered.map((c) => {
                 const data = c.structured_data || {};
-                const skills = data.skills || [];
+                const skills = toSkillList(data.skills);
                 const expYears = data.total_experience_years || 0;
                 const expLevel = data.experience_level || 'FRESHER';
 

@@ -65,7 +65,6 @@ class JobDescriptionAgent:
         self.skill_extractor = None
         self.text_cleaner = lambda t: clean_text(t) if t else t
         self.skill_taxonomy = SkillTaxonomy()
-        self._init_spacy()
 
     def _init_spacy(self):
         try:
