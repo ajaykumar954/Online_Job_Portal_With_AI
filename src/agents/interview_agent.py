@@ -147,5 +147,36 @@ RecruitIQ
                 "message": f"SMTP delivery failed: {str(e)}. Invitation recorded as DRAFT.",
             }
 
+    async def generate_interview_invitation(
+        self,
+        candidate_profile: Any,
+        job_description: Any,
+        shortlist_entry: Any,
+        interview_type: InterviewType = InterviewType.TECHNICAL,
+    ):
+        """Async compatibility method returning an invitation with content and proposed dates."""
+        name = getattr(candidate_profile, "name", "Candidate") or "Candidate"
+        title = getattr(job_description, "title", "Position") or "Position"
+        subject, body = self.generate_invitation_content(
+            candidate_name=name,
+            job_title=title,
+            interview_type=interview_type,
+        )
+
+        class InvitationResult:
+            def __init__(self, subject: str, content: str, proposed_dates: list):
+                self.subject = subject
+                self.content = content
+                self.body = content
+                self.proposed_dates = proposed_dates
+
+        import datetime
+        now = datetime.datetime.now()
+        dates = [
+            (now + datetime.timedelta(days=i)).strftime("%Y-%m-%d 10:00 AM")
+            for i in range(1, 4)
+        ]
+        return InvitationResult(subject=subject, content=body, proposed_dates=dates)
+
 
 interview_agent = InterviewAgent()

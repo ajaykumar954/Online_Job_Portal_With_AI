@@ -214,7 +214,9 @@ cp .env.example .env
 ### 3. Run the Backend
 
 ```powershell
-python main.py
+
+
+
 ```
 - Backend starts at: `http://localhost:8000`
 - Interactive Swagger API Documentation: `http://localhost:8000/docs`

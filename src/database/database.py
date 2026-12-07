@@ -5,8 +5,10 @@ from config import settings
 from src.database.models import Base
 
 # Create Async Engine for SQLite
+db_url = getattr(settings, "DATABASE_URL", getattr(settings, "database_url", "sqlite+aiosqlite:///./recruitment.db"))
+
 engine = create_async_engine(
-    settings.DATABASE_URL,
+    db_url,
     echo=False,
     connect_args={"check_same_thread": False},  # Required for SQLite
     pool_pre_ping=True,
@@ -25,7 +27,7 @@ AsyncSessionLocal = async_sessionmaker(
 async def init_database() -> None:
     """Initialize database tables asynchronously on startup."""
     try:
-        logger.info(f"Initializing database at: {settings.DATABASE_URL}")
+        logger.info(f"Initializing database at: {db_url}")
         async with engine.begin() as conn:
             # Create all tables if they don't exist
             await conn.run_sync(Base.metadata.create_all)

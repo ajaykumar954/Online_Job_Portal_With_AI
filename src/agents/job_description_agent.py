@@ -16,11 +16,55 @@ from src.models.schemas import (
 )
 
 
+class SkillTaxonomy:
+    """Skill taxonomy database for categorization."""
+    technical_skills = [
+        'python', 'javascript', 'typescript', 'java', 'c++', 'c#', 'go', 'rust', 'ruby', 'php',
+        'react', 'angular', 'vue', 'node.js', 'django', 'flask', 'fastapi', 'spring',
+        'aws', 'azure', 'gcp', 'docker', 'kubernetes', 'terraform', 'ci/cd',
+        'sql', 'postgresql', 'mysql', 'mongodb', 'redis', 'elasticsearch',
+        'machine learning', 'deep learning', 'nlp', 'computer vision', 'data science',
+        'microservices', 'rest apis', 'graphql', 'websockets', 'grpc',
+        'system design', 'data structures', 'algorithms', 'unit testing', 'tdd',
+    ]
+    soft_skills = [
+        'communication', 'leadership', 'teamwork', 'problem solving', 'critical thinking',
+        'agile', 'scrum', 'time management', 'adaptability', 'collaboration',
+        'mentoring', 'presentation', 'negotiation', 'conflict resolution',
+    ]
+    domain_skills = [
+        'fintech', 'healthcare', 'e-commerce', 'saas', 'enterprise software',
+        'data analysis', 'business intelligence', 'product management',
+    ]
+    tools = [
+        'git', 'github', 'gitlab', 'jira', 'confluence', 'slack', 'jenkins',
+        'ansible', 'nginx', 'linux', 'bash', 'powershell', 'figma', 'postman',
+    ]
+    languages = [
+        'python', 'javascript', 'typescript', 'java', 'c++', 'c#', 'c', 'go', 'rust',
+        'ruby', 'php', 'swift', 'kotlin', 'scala', 'r', 'sql', 'bash',
+    ]
+    certifications = [
+        'aws certified', 'azure certified', 'gcp certified', 'pmp', 'cissp',
+        'cka', 'ckad', 'comptia', 'itil', 'scrum master', 'safe', 'togaf',
+    ]
+
+
+class AnalysisError(Exception):
+    """Raised when job description analysis fails."""
+    pass
+
+
 class JobDescriptionAgent:
     """Agent responsible for parsing and structuring Job Descriptions with NLP and heuristic extraction."""
 
     def __init__(self):
         self.nlp = None
+        self._models_loaded = False
+        self.classifier = None
+        self.skill_extractor = None
+        self.text_cleaner = lambda t: clean_text(t) if t else t
+        self.skill_taxonomy = SkillTaxonomy()
         self._init_spacy()
 
     def _init_spacy(self):
@@ -32,6 +76,186 @@ class JobDescriptionAgent:
         except Exception as e:
             logger.warning(f"JobDescriptionAgent: spaCy not loaded ({e}), using rule-based parsing.")
             self.nlp = None
+
+    async def initialize(self):
+        """Explicit async model initialization."""
+        import spacy
+        import transformers
+        from config import settings
+        self.nlp = spacy.load(settings.SPACY_MODEL)
+        self.classifier = transformers.pipeline("zero-shot-classification")
+        self.skill_extractor = transformers.pipeline("token-classification")
+        self._models_loaded = True
+
+    async def analyze_job_description(self, text: str) -> StructuredJobDescription:
+        """Async analysis of a job description with error validation."""
+        if not text or not text.strip():
+            raise AnalysisError("Job description text cannot be empty.")
+        title = self._extract_job_title(text)
+        result = self.parse_job_description(title=title, description=text)
+        # Populate top-level fields
+        result.salary_range = self._extract_salary_range(text)
+        result.location = self._extract_location(text)
+        result.employment_type = self._extract_employment_type(text)
+        result.remote_work = self._detect_remote_work(text)
+        result.responsibilities = self.extract_responsibilities(text)
+        result.summary = self._extract_summary({}, text)
+        return result
+
+    async def batch_analyze_job_descriptions(self, job_descriptions: list, max_concurrent: int = 5) -> list:
+        """Analyze multiple job descriptions."""
+        import asyncio
+        sem = asyncio.Semaphore(max_concurrent)
+        async def _analyze(jd):
+            async with sem:
+                try:
+                    return await self.analyze_job_description(jd)
+                except Exception:
+                    title = self._extract_job_title(jd)
+                    return self.parse_job_description(title=title, description=jd)
+        return await asyncio.gather(*[_analyze(jd) for jd in job_descriptions])
+
+    def _extract_job_title(self, text: str) -> str:
+        """Extract job title from header or first lines."""
+        lines = [l.strip() for l in text.strip().split("\n") if l.strip()]
+        for line in lines[:5]:
+            cleaned = re.sub(r"\s*[-–|]\s*(?:Job Description|Position|Role|Opening).*$", "", line, flags=re.IGNORECASE).strip()
+            cleaned = re.sub(r"^(?:Job|Role|Position|Title)\s*:\s*", "", cleaned, flags=re.IGNORECASE).strip()
+            if cleaned and 3 < len(cleaned) < 80:
+                return cleaned
+        return lines[0] if lines else "Software Engineer"
+
+    def _extract_summary(self, sections: dict, text: str) -> str:
+        """Extract or compose summary."""
+        desc = sections.get("description", "")
+        if not desc:
+            lines = [l.strip() for l in text.strip().split("\n") if l.strip()]
+            desc_lines = []
+            for line in lines[1:]:
+                if any(k in line.lower() for k in ["responsibilities:", "requirements:", "qualifications:"]):
+                    break
+                desc_lines.append(line)
+            desc = " ".join(desc_lines)
+        if not desc:
+            desc = text[:300]
+        summary = desc[:500].strip()
+        return summary
+
+    def _extract_experience_level(self, text: str) -> ExperienceLevel:
+        """Classify experience level."""
+        lower = text.lower()
+        if any(k in lower for k in ["director", "vp ", "vice president", "chief", "cto", "ceo", "executive"]):
+            return ExperienceLevel.EXECUTIVE
+        if any(k in lower for k in ["lead", "principal", "staff engineer", "tech lead"]):
+            return ExperienceLevel.LEAD
+        if any(k in lower for k in ["senior", "8+ years", "7+ years", "6+ years", "5+ years"]):
+            return ExperienceLevel.SENIOR
+        if any(k in lower for k in ["mid", "mid-level", "3+ years", "4+ years"]):
+            return ExperienceLevel.MID
+        if any(k in lower for k in ["junior", "associate", "1+ year", "2+ years"]):
+            return ExperienceLevel.JUNIOR
+        if any(k in lower for k in ["entry", "entry level", "fresher", "graduate", "intern", "entry-level"]):
+            return ExperienceLevel.ENTRY
+        return ExperienceLevel.MID
+
+    def _extract_experience_years(self, text: str) -> tuple:
+        """Extract (min, max) years tuple."""
+        range_match = re.search(r"(\d+(?:\.\d+)?)\s*(?:-|–|to)\s*(\d+(?:\.\d+)?)\s*\+?\s*(?:years?|yrs?)", text, re.IGNORECASE)
+        if range_match:
+            return (float(range_match.group(1)), float(range_match.group(2)))
+        single_match = re.search(r"(?:minimum|at least|over)?\s*(\d+(?:\.\d+)?)\s*\+?\s*(?:years?|yrs?)(?:\s+of)?(?:\s+experience)?", text, re.IGNORECASE)
+        if single_match:
+            return (float(single_match.group(1)), None)
+        return (0.0, None)
+
+    def _extract_education_requirements(self, text: str) -> list:
+        """Extract education requirements list."""
+        education = []
+        edu_patterns = [
+            r"(Bachelor(?:'s|s)?\s+(?:degree\s+)?(?:in\s+[\w\s]+)?)",
+            r"(Master(?:'s|s)?\s+(?:degree\s+)?(?:in\s+[\w\s]+)?)",
+            r"(PhD\s+(?:in\s+[\w\s]+)?)",
+            r"((?:BS|BA|MS|MA|MBA|PhD)\s+(?:in\s+)?[\w\s]+)",
+        ]
+        for pattern in edu_patterns:
+            matches = re.findall(pattern, text, re.IGNORECASE)
+            education.extend([m.strip() for m in matches if m.strip()])
+        return list(dict.fromkeys(education))
+
+    def _extract_certifications(self, text: str) -> tuple:
+        """Extract (required, preferred) certifications."""
+        required = []
+        preferred = []
+        cert_keywords = ["certified", "certification", "pmp", "aws", "azure", "gcp", "cissp", "cka", "scrum", "itil"]
+        in_preferred = False
+        for line in text.split("\n"):
+            lower = line.lower()
+            if any(k in lower for k in ["preferred:", "nice to have", "bonus:", "plus:"]):
+                in_preferred = True
+            elif any(k in lower for k in ["required:", "requirements:", "must have"]):
+                in_preferred = False
+            if any(kw in lower for kw in cert_keywords):
+                cleaned = line.strip().lstrip("- *•").strip()
+                if cleaned:
+                    if in_preferred:
+                        preferred.append(cleaned)
+                    else:
+                        required.append(cleaned)
+        return required, preferred
+
+    def _extract_responsibilities(self, sections: dict, text: str) -> list:
+        """Extract responsibilities from sections or text."""
+        resp_text = sections.get("responsibilities", "")
+        if resp_text:
+            resps = []
+            for line in resp_text.split("\n"):
+                cleaned = re.sub(r"^[\*•\-\d\.]+\s*", "", line.strip()).strip()
+                if len(cleaned) > 5:
+                    resps.append(cleaned)
+            if resps:
+                return resps
+        return self.extract_responsibilities(text)
+
+    def _extract_salary_range(self, text: str) -> Optional[str]:
+        """Extract salary range string."""
+        pattern = r"(\$[\d,]+)\s*(?:-|–|to)\s*(\$[\d,]+)"
+        match = re.search(pattern, text, re.IGNORECASE)
+        if match:
+            return f"{match.group(1)} - {match.group(2)}"
+        return self.extract_salary(text)
+
+    def _extract_location(self, text: str) -> Optional[str]:
+        """Extract location string."""
+        loc_match = re.search(r"(?:Location|Based in|Office):\s*([^\n,]+(?:,\s*[A-Z]{2})?)", text, re.IGNORECASE)
+        if loc_match:
+            return loc_match.group(1).strip()
+        city_match = re.search(r"\b([A-Z][a-z]+(?:\s[A-Z][a-z]+)*,\s*(?:[A-Z]{2}|[A-Z][a-z]+))\b", text)
+        if city_match:
+            return city_match.group(1)
+        return None
+
+    def _extract_employment_type(self, text: str) -> Optional[str]:
+        """Extract employment type."""
+        lower = text.lower()
+        if "part-time" in lower or "part time" in lower:
+            return "part-time"
+        if "contract" in lower or "freelance" in lower:
+            return "contract"
+        if "internship" in lower or "intern" in lower:
+            return "internship"
+        return "full-time"
+
+    def _detect_remote_work(self, text: str) -> bool:
+        """Detect if remote work is supported."""
+        lower = text.lower()
+        if "on-site position" in lower or "on-site role" in lower:
+            return False
+        return any(k in lower for k in ["remote", "work from home", "wfh", "distributed team", "remote work", "remote option"])
+
+    async def _extract_skills(self, text: str, is_required: bool = True) -> CategorizedSkills:
+        """Extract and categorize skills."""
+        all_skills = extract_skills_from_text(text)
+        return self.categorize_skills(all_skills)
 
     def extract_responsibilities(self, text: str) -> List[str]:
         """Extract bulleted or line-by-line responsibilities."""
@@ -228,3 +452,4 @@ class JobDescriptionAgent:
 
 
 job_agent = JobDescriptionAgent()
+job_description_agent = job_agent

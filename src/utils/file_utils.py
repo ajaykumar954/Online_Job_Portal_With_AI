@@ -101,20 +101,54 @@ def _extract_txt(path: Path) -> str:
 
 
 def _extract_pdf(path: Path) -> str:
-    """Extract text from PDF using pypdf."""
+    """Extract text from PDF using pypdf, falling back to pdfplumber or PyPDF2."""
+    text_parts = []
+    
+    # Attempt 1: pypdf
     try:
         from pypdf import PdfReader
         reader = PdfReader(str(path))
-        text_parts = []
-        for i, page in enumerate(reader.pages):
-            page_text = page.extract_text()
-            if page_text:
-                text_parts.append(page_text)
-        full_text = "\n".join(text_parts)
-        return clean_text(full_text)
-    except Exception as e:
-        logger.error(f"Failed to extract text from PDF {path.name}: {e}")
-        raise ValueError(f"Error parsing PDF document: {str(e)}")
+        for page in reader.pages:
+            t = page.extract_text()
+            if t:
+                text_parts.append(t)
+        if text_parts:
+            return clean_text("\n".join(text_parts))
+    except Exception as e1:
+        logger.warning(f"pypdf extraction failed for {path.name}: {e1}, trying pdfplumber fallback.")
+
+    # Attempt 2: pdfplumber
+    try:
+        import pdfplumber
+        with pdfplumber.open(str(path)) as pdf:
+            for page in pdf.pages:
+                t = page.extract_text()
+                if t:
+                    text_parts.append(t)
+        if text_parts:
+            return clean_text("\n".join(text_parts))
+    except Exception as e2:
+        logger.warning(f"pdfplumber extraction failed for {path.name}: {e2}, trying PyPDF2 fallback.")
+
+    # Attempt 3: PyPDF2
+    try:
+        import PyPDF2
+        with open(path, "rb") as f:
+            reader = PyPDF2.PdfReader(f)
+            for page in reader.pages:
+                t = page.extract_text()
+                if t:
+                    text_parts.append(t)
+        if text_parts:
+            return clean_text("\n".join(text_parts))
+    except Exception as e3:
+        logger.warning(f"PyPDF2 extraction failed for {path.name}: {e3}")
+
+    if not text_parts:
+        logger.error(f"Failed to extract any text from PDF {path.name}")
+        raise ValueError(f"Error parsing PDF document: Unable to extract text content.")
+
+    return clean_text("\n".join(text_parts))
 
 
 def _extract_docx(path: Path) -> str:

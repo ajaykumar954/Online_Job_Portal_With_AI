@@ -23,16 +23,17 @@ class MatchingAgent:
         self._init_model()
 
     def _init_model(self):
-        """Try loading sentence-transformers or fall back to TF-IDF."""
+        """Try loading sentence-transformers from local cache or fall back to TF-IDF immediately without hanging."""
         try:
             from sentence_transformers import SentenceTransformer
-            logger.info(f"Loading SentenceTransformer model: {settings.EMBEDDING_MODEL}")
-            self.embedding_model = SentenceTransformer(settings.EMBEDDING_MODEL)
+            logger.info(f"Checking SentenceTransformer model: {settings.EMBEDDING_MODEL}")
+            # Only attempt local files to prevent offline / DNS hanging
+            self.embedding_model = SentenceTransformer(settings.EMBEDDING_MODEL, local_files_only=True)
             self.model_backend = "sentence-transformers"
-            logger.info(f"Successfully loaded '{settings.EMBEDDING_MODEL}' embedding model.")
+            logger.info(f"Successfully loaded '{settings.EMBEDDING_MODEL}' embedding model from local cache.")
         except Exception as e:
             logger.warning(
-                f"SentenceTransformer not available or offline ({e}). Using Scikit-Learn TF-IDF + Cosine Similarity fallback engine."
+                f"SentenceTransformer not available in local cache or offline ({e}). Using Scikit-Learn TF-IDF + Cosine Similarity engine."
             )
             self.embedding_model = None
             self.model_backend = "scikit-learn-tfidf"
@@ -71,15 +72,30 @@ class MatchingAgent:
             return 0.5  # Neutral fallback
 
     def calculate_skills_score(
-        self, candidate_skills: List[str], required_skills: List[str], preferred_skills: List[str]
+        self, candidate_skills: Any, required_skills: Any, preferred_skills: Any
     ) -> Tuple[float, List[str], List[str]]:
         """
         Evaluate skill overlap between candidate and job.
         Returns: (skills_score_0_to_100, matched_skills, missing_skills)
         """
-        cand_lower = {s.lower(): s for s in candidate_skills}
-        req_lower = {s.lower(): s for s in required_skills}
-        pref_lower = {s.lower(): s for s in preferred_skills}
+        if hasattr(candidate_skills, "get_all_skills"):
+            candidate_skills = candidate_skills.get_all_skills()
+        elif not isinstance(candidate_skills, list):
+            candidate_skills = list(candidate_skills) if candidate_skills else []
+
+        if hasattr(required_skills, "get_all_skills"):
+            required_skills = required_skills.get_all_skills()
+        elif not isinstance(required_skills, list):
+            required_skills = list(required_skills) if required_skills else []
+
+        if hasattr(preferred_skills, "get_all_skills"):
+            preferred_skills = preferred_skills.get_all_skills()
+        elif not isinstance(preferred_skills, list):
+            preferred_skills = list(preferred_skills) if preferred_skills else []
+
+        cand_lower = {str(s).lower(): str(s) for s in candidate_skills}
+        req_lower = {str(s).lower(): str(s) for s in required_skills}
+        pref_lower = {str(s).lower(): str(s) for s in preferred_skills}
 
         if not req_lower and not pref_lower:
             # If no skills specified in JD, neutral base score
@@ -254,8 +270,11 @@ class MatchingAgent:
         pref_skills = job.requirements.preferred_skills
         cand_skills = candidate.skills
 
+        req_skills_list = req_skills.get_all_skills() if hasattr(req_skills, "get_all_skills") else (list(req_skills) if isinstance(req_skills, (list, tuple, set)) else [])
+        cand_skills_list = cand_skills.get_all_skills() if hasattr(cand_skills, "get_all_skills") else (list(cand_skills) if isinstance(cand_skills, (list, tuple, set)) else [])
+
         skills_score, matched_skills, missing_skills = self.calculate_skills_score(
-            cand_skills, req_skills, pref_skills
+            cand_skills_list, req_skills_list, pref_skills
         )
 
         # 2. Experience match
@@ -268,8 +287,9 @@ class MatchingAgent:
         edu_score = self.calculate_education_score(cand_degrees, job.requirements.education_required)
 
         # 4. Semantic similarity (Job description text vs Candidate resume text/skills)
-        job_semantic_text = f"{job.title} {job.description} {' '.join(req_skills)}"
-        cand_semantic_text = f"{candidate.name or ''} {candidate.summary or ''} {' '.join(candidate.skills)} {' '.join([w.title or '' for w in candidate.work_experience])}"
+        job_semantic_text = f"{job.title} {job.description or ''} {' '.join([str(s) for s in req_skills_list])}"
+        cand_work_titles = " ".join([getattr(w, 'title', None) or getattr(w, 'job_title', None) or '' for w in candidate.work_experience])
+        cand_semantic_text = f"{candidate.name or ''} {candidate.summary or ''} {' '.join([str(s) for s in cand_skills_list])} {cand_work_titles}"
 
         semantic_sim = self.compute_semantic_similarity(job_semantic_text, cand_semantic_text)
         # Additional score combines semantic similarity and profile completeness
@@ -324,6 +344,33 @@ class MatchingAgent:
             candidate_email=candidate.contact_info.email,
             candidate_experience_years=cand_exp,
         )
+
+    async def initialize(self):
+        """Async initialization."""
+        self._init_model()
+
+    async def match_candidate_to_job(self, candidate: CandidateProfile, job: StructuredJobDescription) -> MatchResult:
+        """Async compatibility wrapper."""
+        return self.match(
+            job=job,
+            candidate=candidate,
+            job_id=getattr(job, "id", 1) or 1,
+            candidate_id=getattr(candidate, "id", 1) or 1,
+        )
+
+    async def batch_match_candidates_to_job(self, candidates: List[CandidateProfile], job: StructuredJobDescription) -> List[MatchResult]:
+        """Batch matching candidates to job."""
+        results = []
+        for i, cand in enumerate(candidates, start=1):
+            res = self.match(
+                job=job,
+                candidate=cand,
+                job_id=getattr(job, "id", 1) or 1,
+                candidate_id=getattr(cand, "id", i) or i,
+            )
+            results.append(res)
+        results.sort(key=lambda m: m.total_score, reverse=True)
+        return results
 
 
 matching_agent = MatchingAgent()

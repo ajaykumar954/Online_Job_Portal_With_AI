@@ -73,5 +73,45 @@ class ShortlistingAgent:
 
         return shortlist_records
 
+    async def create_shortlist(
+        self,
+        match_results: List[MatchResult],
+        job_description: Any,
+        criteria: Optional[ShortlistingCriteria] = None,
+    ):
+        """Async compatibility method returning a structured shortlist result."""
+        raw_list = self.generate_shortlist(match_results, criteria)
+        min_s = getattr(criteria, "min_score", 0.0) if criteria else 0.0
+        max_c = getattr(criteria, "max_candidates", None) if criteria else None
+
+        filtered = [
+            ShortlistEntry(
+                id=r.get("id"),
+                job_description_id=r["job_description_id"],
+                candidate_id=r["candidate_id"],
+                rank=r["rank"],
+                match_score=r["score"],
+                score=r["score"],
+                status=r["status"],
+                notes=r.get("notes"),
+                candidate_name=r.get("candidate_name"),
+                candidate_email=r.get("candidate_email"),
+                candidate_skills=r.get("candidate_skills", []),
+                candidate_experience_years=r.get("candidate_experience_years", 0.0),
+            )
+            for r in raw_list
+            if r["score"] >= min_s
+        ]
+
+        if max_c:
+            filtered = filtered[:max_c]
+
+        class ShortlistResult:
+            def __init__(self, shortlist: List[ShortlistEntry], success: bool = True):
+                self.shortlist = shortlist
+                self.success = success
+
+        return ShortlistResult(shortlist=filtered, success=True)
+
 
 shortlisting_agent = ShortlistingAgent()

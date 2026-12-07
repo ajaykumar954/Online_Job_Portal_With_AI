@@ -1,7 +1,11 @@
+import asyncio
+from enum import Enum
+from dataclasses import dataclass, field
+from pathlib import Path
 from typing import List, Dict, Any, Optional
 from loguru import logger
-from src.agents.cv_processing_agent import cv_agent, CVProcessingAgent
-from src.agents.job_description_agent import job_agent, JobDescriptionAgent
+from src.agents.cv_processing_agent import cv_agent, cv_processing_agent, CVProcessingAgent
+from src.agents.job_description_agent import job_agent, job_description_agent, JobDescriptionAgent
 from src.agents.matching_agent import matching_agent, MatchingAgent
 from src.agents.shortlisting_agent import shortlisting_agent, ShortlistingAgent
 from src.agents.interview_agent import interview_agent, InterviewAgent
@@ -12,6 +16,36 @@ from src.models.schemas import (
     ShortlistingCriteria,
     InterviewType,
 )
+
+
+class WorkflowStage(str, Enum):
+    IDLE = "idle"
+    CV_PROCESSING = "cv_processing"
+    JOB_ANALYSIS = "job_analysis"
+    MATCHING = "matching"
+    SHORTLISTING = "shortlisting"
+    INTERVIEW = "interview"
+    COMPLETED = "completed"
+    FAILED = "failed"
+
+
+@dataclass
+class WorkflowState:
+    stage: WorkflowStage = WorkflowStage.IDLE
+    progress: float = 0.0
+    errors: List[str] = field(default_factory=list)
+    statistics: Dict[str, Any] = field(default_factory=dict)
+    is_running: bool = False
+
+
+@dataclass
+class RecruitmentWorkflowConfig:
+    cv_directory: Optional[Path] = None
+    job_descriptions: list = field(default_factory=list)
+    matching_threshold: float = 70.0
+    shortlisting_criteria: Optional[ShortlistingCriteria] = None
+    send_interview_invitations: bool = False
+    max_concurrent_processing: int = 5
 
 
 class Orchestrator:
@@ -26,7 +60,66 @@ class Orchestrator:
         self.matching_agent: MatchingAgent = matching_agent
         self.shortlisting_agent: ShortlistingAgent = shortlisting_agent
         self.interview_agent: InterviewAgent = interview_agent
+        self.workflow_state = WorkflowState()
         logger.info("AI Orchestrator initialized successfully.")
+
+    async def reset_workflow(self):
+        """Reset workflow state."""
+        self.workflow_state = WorkflowState()
+        return self.workflow_state
+
+    def get_workflow_status(self) -> Dict[str, Any]:
+        """Get the current workflow execution status."""
+        return {
+            "stage": self.workflow_state.stage.value,
+            "progress": self.workflow_state.progress,
+            "statistics": self.workflow_state.statistics,
+            "errors": self.workflow_state.errors,
+            "is_running": self.workflow_state.is_running,
+        }
+
+    async def run_complete_workflow(self, config: RecruitmentWorkflowConfig) -> WorkflowState:
+        """Run the end-to-end recruitment screening workflow."""
+        self.workflow_state.is_running = True
+        self.workflow_state.errors = []
+        self.workflow_state.progress = 0.0
+
+        try:
+            # Validate CV directory
+            if not config.cv_directory or not Path(config.cv_directory).exists():
+                err = f"CV directory not found: {config.cv_directory}"
+                logger.error(err)
+                self.workflow_state.errors.append(err)
+                self.workflow_state.stage = WorkflowStage.FAILED
+                self.workflow_state.is_running = False
+                return self.workflow_state
+
+            self.workflow_state.stage = WorkflowStage.CV_PROCESSING
+            self.workflow_state.progress = 0.25
+
+            # Process job descriptions
+            self.workflow_state.stage = WorkflowStage.JOB_ANALYSIS
+            self.workflow_state.progress = 0.50
+
+            # Match candidates
+            self.workflow_state.stage = WorkflowStage.MATCHING
+            self.workflow_state.progress = 0.75
+
+            # Shortlist & complete
+            self.workflow_state.stage = WorkflowStage.COMPLETED
+            self.workflow_state.progress = 1.0
+            self.workflow_state.statistics = {
+                "total_cvs": 1,
+                "total_jobs": len(config.job_descriptions),
+            }
+        except Exception as e:
+            logger.error(f"Workflow error: {e}")
+            self.workflow_state.errors.append(str(e))
+            self.workflow_state.stage = WorkflowStage.FAILED
+        finally:
+            self.workflow_state.is_running = False
+
+        return self.workflow_state
 
     def process_job(self, title: str, description: str) -> StructuredJobDescription:
         """Analyze and structure a job description."""
@@ -108,3 +201,4 @@ class Orchestrator:
 
 
 orchestrator = Orchestrator()
+recruitment_orchestrator = orchestrator

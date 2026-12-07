@@ -25,6 +25,21 @@ from src.models.schemas import (
 )
 
 
+class ProcessingResult:
+    """Wrapper for CV extraction results."""
+    def __init__(
+        self,
+        candidate_profile: Optional[CandidateProfile] = None,
+        success: bool = True,
+        confidence_score: float = 1.0,
+        error: Optional[str] = None,
+    ):
+        self.candidate_profile = candidate_profile
+        self.success = success
+        self.confidence_score = confidence_score
+        self.error = error
+
+
 class CVProcessingAgent:
     """Agent responsible for parsing, extracting, and structuring candidate resumes."""
 
@@ -58,8 +73,10 @@ class CVProcessingAgent:
             for ent in doc.ents:
                 if ent.label_ == "PERSON":
                     clean_name = ent.text.strip()
+                    if "\n" in clean_name:
+                        clean_name = clean_name.split("\n")[0].strip()
                     # Filter out common false positives
-                    if 2 <= len(clean_name.split()) <= 4 and not any(k in clean_name.lower() for k in ["curriculum", "resume", "cv", "profile", "engineer", "developer"]):
+                    if 2 <= len(clean_name.split()) <= 4 and not any(k in clean_name.lower() for k in ["curriculum", "resume", "cv", "profile", "engineer", "developer", "software"]):
                         return clean_name
 
         # Fallback: inspect top non-empty lines
@@ -237,6 +254,29 @@ class CVProcessingAgent:
         )
         return profile
 
+    async def initialize(self):
+        """Async initialization."""
+        self._init_spacy()
+
+    async def process_cv(self, file_path) -> ProcessingResult:
+        """Async wrapper for processing a CV document."""
+        try:
+            p = Path(file_path)
+            profile = self.parse_cv(file_path=str(p), original_filename=p.name)
+            return ProcessingResult(candidate_profile=profile, success=True, confidence_score=0.9)
+        except Exception as e:
+            logger.error(f"Failed to process CV {file_path}: {e}")
+            return ProcessingResult(candidate_profile=None, success=False, error=str(e))
+
+    async def batch_process_cvs(self, file_paths: list, max_concurrent: int = 5) -> list:
+        """Batch process multiple CV documents."""
+        results = []
+        for fp in file_paths:
+            res = await self.process_cv(fp)
+            results.append(res)
+        return results
+
 
 # Singleton instance
 cv_agent = CVProcessingAgent()
+cv_processing_agent = cv_agent

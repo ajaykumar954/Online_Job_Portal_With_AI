@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import List, Dict, Any, Optional
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -84,7 +84,7 @@ async def match_single_pair(
             recommendations=result.recommendations,
             matched_skills=result.matched_skills,
             missing_skills=result.missing_skills,
-            created_at=datetime.utcnow(),
+            created_at=datetime.now(timezone.utc),
         )
         db.add(new_match)
         await db.commit()
@@ -156,7 +156,7 @@ async def match_all_candidates_for_job(
             recommendations=m.recommendations,
             matched_skills=m.matched_skills,
             missing_skills=m.missing_skills,
-            created_at=datetime.utcnow(),
+            created_at=datetime.now(timezone.utc),
         )
         db.add(db_m)
         db_entries.append(db_m)

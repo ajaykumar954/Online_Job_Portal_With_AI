@@ -1,5 +1,5 @@
 from pathlib import Path
-from typing import Optional
+from typing import Optional, Any
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -41,6 +41,38 @@ class Settings(BaseSettings):
     SMTP_USERNAME: Optional[str] = None
     SMTP_PASSWORD: Optional[str] = None
     SMTP_FROM: Optional[str] = "recruitment@example.com"
+
+    # Convenient lowercase properties to prevent case-sensitivity attribute errors
+    @property
+    def database_url(self) -> str:
+        return self.DATABASE_URL
+
+    @property
+    def debug(self) -> bool:
+        return self.DEBUG
+
+    @property
+    def log_level(self) -> str:
+        return self.LOG_LEVEL
+
+    @property
+    def log_file(self) -> str:
+        return self.LOG_FILE
+
+    @property
+    def host(self) -> str:
+        return self.HOST
+
+    @property
+    def port(self) -> int:
+        return self.PORT
+
+    def __getattr__(self, name: str) -> Any:
+        # Case-insensitive attribute fallback
+        upper = name.upper()
+        if upper in self.__dict__:
+            return self.__dict__[upper]
+        return super().__getattr__(name)
 
     model_config = SettingsConfigDict(
         env_file=".env",

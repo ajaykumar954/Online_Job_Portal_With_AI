@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import List, Dict, Any, Optional
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, status
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -56,8 +56,8 @@ async def upload_candidate_cv(
             file_path=file_path,
             structured_data=profile.model_dump(),
             processing_status=proc_status,
-            created_at=datetime.utcnow(),
-            updated_at=datetime.utcnow(),
+            created_at=datetime.now(timezone.utc),
+            updated_at=datetime.now(timezone.utc),
         )
 
         db.add(candidate)
@@ -105,7 +105,7 @@ async def batch_upload_cvs(
         total_items=len(files),
         processed_items=0,
         status="PROCESSING",
-        created_at=datetime.utcnow(),
+        created_at=datetime.now(timezone.utc),
     )
     db.add(batch)
     await db.commit()
@@ -134,8 +134,8 @@ async def batch_upload_cvs(
                 file_path=file_path,
                 structured_data=profile.model_dump(),
                 processing_status=proc_status,
-                created_at=datetime.utcnow(),
-                updated_at=datetime.utcnow(),
+                created_at=datetime.now(timezone.utc),
+                updated_at=datetime.now(timezone.utc),
             )
             db.add(cand)
             await db.commit()
@@ -160,7 +160,7 @@ async def batch_upload_cvs(
             batch.processed_items += 1
 
     batch.status = "COMPLETED"
-    batch.completed_at = datetime.utcnow()
+    batch.completed_at = datetime.now(timezone.utc)
     await db.commit()
 
     return results

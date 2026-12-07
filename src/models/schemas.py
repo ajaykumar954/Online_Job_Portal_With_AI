@@ -7,9 +7,12 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field
 # --- Enums ---
 class ExperienceLevel(str, Enum):
     FRESHER = "FRESHER"
+    ENTRY = "ENTRY"
     JUNIOR = "JUNIOR"
     MID = "MID"
     SENIOR = "SENIOR"
+    LEAD = "LEAD"
+    EXECUTIVE = "EXECUTIVE"
 
 
 class ProcessingStatus(str, Enum):
@@ -52,10 +55,15 @@ class ContactInfo(BaseModel):
 
 class WorkExperience(BaseModel):
     title: Optional[str] = None
+    job_title: Optional[str] = None
     company: Optional[str] = None
     duration: Optional[str] = None
+    duration_months: Optional[int] = None
+    is_current: Optional[bool] = False
     years: Optional[float] = 0.0
     description: Optional[str] = None
+
+    model_config = ConfigDict(extra="ignore")
 
 
 class Education(BaseModel):
@@ -78,11 +86,22 @@ class CategorizedSkills(BaseModel):
     tools: List[str] = Field(default_factory=list)
     languages: List[str] = Field(default_factory=list)
 
+    def get_all_skills(self) -> List[str]:
+        """Return all skills as a flat list."""
+        all_skills = self.technical + self.soft + self.domain + self.tools + self.languages
+        return list(dict.fromkeys(all_skills))
+
+
+class SkillList(list):
+    """Custom list subclass providing .get_all_skills() for compatibility."""
+    def get_all_skills(self) -> List[str]:
+        return list(self)
+
 
 # --- Job Requirements & Job Description ---
 class JobRequirements(BaseModel):
-    required_skills: List[str] = Field(default_factory=list)
-    preferred_skills: List[str] = Field(default_factory=list)
+    required_skills: Any = Field(default_factory=SkillList)
+    preferred_skills: Any = Field(default_factory=SkillList)
     categorized_skills: CategorizedSkills = Field(default_factory=CategorizedSkills)
     min_experience_years: float = 0.0
     max_experience_years: Optional[float] = None
@@ -95,17 +114,29 @@ class JobRequirements(BaseModel):
     remote_work: Optional[str] = "On-site"
     salary_range: Optional[str] = None
 
+    def __init__(self, **data):
+        super().__init__(**data)
+        if isinstance(self.required_skills, list) and not isinstance(self.required_skills, SkillList):
+            self.required_skills = SkillList(self.required_skills)
+        if isinstance(self.preferred_skills, list) and not isinstance(self.preferred_skills, SkillList):
+            self.preferred_skills = SkillList(self.preferred_skills)
+
 
 class StructuredJobDescription(BaseModel):
     id: Optional[int] = None
     title: str
     summary: Optional[str] = None
-    description: str
+    description: Optional[str] = None
     requirements: JobRequirements = Field(default_factory=JobRequirements)
+    location: Optional[str] = None
+    employment_type: Optional[str] = None
+    remote_work: Optional[Any] = None
+    salary_range: Optional[str] = None
+    responsibilities: List[str] = Field(default_factory=list)
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
 
-    model_config = ConfigDict(from_attributes=True)
+    model_config = ConfigDict(from_attributes=True, extra="ignore")
 
 
 class JobDescriptionCreate(BaseModel):
@@ -139,7 +170,7 @@ class CandidateProfile(BaseModel):
     id: Optional[int] = None
     name: Optional[str] = None
     contact_info: ContactInfo = Field(default_factory=ContactInfo)
-    skills: List[str] = Field(default_factory=list)
+    skills: Any = Field(default_factory=list)
     categorized_skills: CategorizedSkills = Field(default_factory=CategorizedSkills)
     work_experience: List[WorkExperience] = Field(default_factory=list)
     total_experience_years: float = 0.0
@@ -148,8 +179,9 @@ class CandidateProfile(BaseModel):
     certifications: List[Certification] = Field(default_factory=list)
     summary: Optional[str] = None
     raw_text: Optional[str] = None
+    cv_file_path: Optional[str] = None
 
-    model_config = ConfigDict(from_attributes=True)
+    model_config = ConfigDict(from_attributes=True, extra="ignore")
 
 
 class CandidateResponse(BaseModel):
@@ -219,13 +251,16 @@ class MatchResultsResponse(BaseModel):
 # --- Shortlisting Schemas ---
 class ShortlistingCriteria(BaseModel):
     min_score: float = 60.0
+    max_candidates: Optional[int] = None
     required_skills_filter: Optional[List[str]] = None
     min_experience_years: Optional[float] = None
     status: Optional[ShortlistStatus] = ShortlistStatus.SHORTLISTED
 
+    model_config = ConfigDict(extra="ignore")
+
 
 class ShortlistEntry(BaseModel):
-    id: int
+    id: Optional[int] = None
     job_description_id: int
     candidate_id: int
     candidate_name: Optional[str] = None
@@ -233,12 +268,20 @@ class ShortlistEntry(BaseModel):
     candidate_skills: List[str] = Field(default_factory=list)
     candidate_experience_years: Optional[float] = 0.0
     rank: int
-    score: float
-    status: str
+    score: Optional[float] = 0.0
+    match_score: Optional[float] = 0.0
+    status: Optional[Any] = "SHORTLISTED"
     notes: Optional[str] = None
-    created_at: datetime
+    created_at: Optional[datetime] = None
 
-    model_config = ConfigDict(from_attributes=True)
+    def __init__(self, **data):
+        super().__init__(**data)
+        if self.match_score and not self.score:
+            self.score = self.match_score
+        elif self.score and not self.match_score:
+            self.match_score = self.score
+
+    model_config = ConfigDict(from_attributes=True, extra="ignore")
 
 
 class ShortlistUpdate(BaseModel):

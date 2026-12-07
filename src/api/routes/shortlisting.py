@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import List, Dict, Any, Optional
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -91,7 +91,7 @@ async def generate_shortlist_for_job(
             score=rec["score"],
             status=rec["status"],
             notes=rec["notes"],
-            created_at=datetime.utcnow(),
+            created_at=datetime.now(timezone.utc),
         )
         db.add(entry)
         db_shortlists.append(entry)

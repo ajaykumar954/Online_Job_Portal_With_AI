@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import List, Dict, Any, Optional
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -57,7 +57,7 @@ async def generate_interview_invitation(
         interview_type=payload.interview_type.value,
         status="DRAFT",
         scheduled_at=payload.scheduled_at,
-        created_at=datetime.utcnow(),
+        created_at=datetime.now(timezone.utc),
     )
     db.add(invitation)
     await db.commit()

@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import List, Dict, Any, Optional
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, status
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -43,8 +43,8 @@ async def create_job_description(
             title=payload.title.strip(),
             description=payload.description.strip(),
             structured_data=structured.model_dump(),
-            created_at=datetime.utcnow(),
-            updated_at=datetime.utcnow(),
+            created_at=datetime.now(timezone.utc),
+            updated_at=datetime.now(timezone.utc),
         )
 
         db.add(job)
@@ -113,7 +113,7 @@ async def update_job_description(
     # Re-parse structured data with updated content
     structured = orchestrator.process_job(title=job.title, description=job.description)
     job.structured_data = structured.model_dump()
-    job.updated_at = datetime.utcnow()
+    job.updated_at = datetime.now(timezone.utc)
 
     await db.commit()
     await db.refresh(job)
@@ -161,8 +161,8 @@ async def upload_job_description_file(
             title=title[:255],
             description=text_content,
             structured_data=structured.model_dump(),
-            created_at=datetime.utcnow(),
-            updated_at=datetime.utcnow(),
+            created_at=datetime.now(timezone.utc),
+            updated_at=datetime.now(timezone.utc),
         )
         db.add(job)
         await db.commit()
@@ -190,8 +190,8 @@ async def batch_create_jobs(
             title=item.title.strip(),
             description=item.description.strip(),
             structured_data=structured.model_dump(),
-            created_at=datetime.utcnow(),
-            updated_at=datetime.utcnow(),
+            created_at=datetime.now(timezone.utc),
+            updated_at=datetime.now(timezone.utc),
         )
         db.add(job)
         created.append(job)
@@ -240,8 +240,8 @@ Bachelor's degree in Computer Science."""
             title="Python Backend Developer",
             description=job_desc_text,
             structured_data=structured_job.model_dump(),
-            created_at=datetime.utcnow(),
-            updated_at=datetime.utcnow(),
+            created_at=datetime.now(timezone.utc),
+            updated_at=datetime.now(timezone.utc),
         )
         db.add(demo_job)
         await db.commit()
@@ -312,8 +312,8 @@ Certified Docker Associate (2022)"""
                 ]
             },
             processing_status="COMPLETED",
-            created_at=datetime.utcnow(),
-            updated_at=datetime.utcnow(),
+            created_at=datetime.now(timezone.utc),
+            updated_at=datetime.now(timezone.utc),
         )
         db.add(demo_cand)
         await db.commit()
