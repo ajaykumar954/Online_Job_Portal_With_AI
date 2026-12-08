@@ -365,14 +365,17 @@ export default function JobSearch({
   });
   const [data, setData] = useState({ total: 0, page: 1, total_pages: 1, jobs: [] });
   const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
 
   const loadJobs = useCallback(async () => {
     setLoading(true);
+    setErrorMsg('');
     try {
       const res = await api.discoverJobs(filters);
       setData(res);
     } catch (err) {
       console.error('Failed to search jobs:', err);
+      setErrorMsg(err.message || 'Unable to load job listings right now.');
     } finally {
       setLoading(false);
     }
@@ -467,7 +470,14 @@ export default function JobSearch({
         </button>
       </div>
 
-      {loading ? (
+      {errorMsg ? (
+        <div className="empty-state">
+          <div className="empty-icon"><Briefcase size={38} /></div>
+          <div className="empty-title">Could not load jobs</div>
+          <div className="empty-desc">{errorMsg}</div>
+          <button type="button" className="btn btn-primary btn-sm" onClick={loadJobs}>Retry</button>
+        </div>
+      ) : loading ? (
         <div className="portal-job-grid">
           {[1, 2, 3].map((i) => (
             <div key={i} className="card">

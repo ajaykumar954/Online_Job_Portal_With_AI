@@ -1,10 +1,8 @@
 """PDF processing utilities with multi-stage extraction and error handling."""
 
 import asyncio
-import io
-import re
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple, Union
+from typing import Dict, List, Optional, Union
 from dataclasses import dataclass
 from enum import Enum
 

@@ -1,12 +1,10 @@
 import re
-from typing import Dict, List, Optional, Any
+from typing import List, Optional
 from loguru import logger
 from src.utils.text_utils import (
     clean_text,
     extract_skills_from_text,
-    calculate_years_from_text,
     EDUCATION_KEYWORDS,
-    KNOWN_SKILLS,
 )
 from src.models.schemas import (
     StructuredJobDescription,

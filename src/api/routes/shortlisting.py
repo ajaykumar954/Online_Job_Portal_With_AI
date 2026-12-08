@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from typing import List, Dict, Any, Optional
+from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, delete
@@ -57,7 +57,6 @@ async def generate_shortlist_for_job(
     for db_m, cand in rows:
         cand_map[cand.id] = cand
         exp = (cand.structured_data or {}).get("total_experience_years", 0.0)
-        skills = (cand.structured_data or {}).get("skills", [])
         match_schemas.append(
             SchemaMatchResult(
                 id=db_m.id,

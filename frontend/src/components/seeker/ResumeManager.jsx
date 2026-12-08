@@ -92,6 +92,7 @@ export default function ResumeManager({ resumes, onRefresh, showToast }) {
     } finally {
       setUploading(false);
       setReplacingId(null);
+      e.target.value = '';
     }
   };
 
@@ -196,7 +197,11 @@ export default function ResumeManager({ resumes, onRefresh, showToast }) {
             type="file"
             accept=".pdf,.docx"
             style={{ display: 'none' }}
-            onChange={(e) => validateAndUpload(e.target.files?.[0])}
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = '';
+              validateAndUpload(file);
+            }}
           />
           <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '10px', color: 'var(--primary)' }}>
             <UploadCloud size={44} />

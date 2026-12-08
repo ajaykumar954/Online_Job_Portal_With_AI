@@ -1,4 +1,3 @@
-from typing import Dict, Any
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func
@@ -10,7 +9,7 @@ from src.database.models import (
     Shortlist,
     InterviewInvitation,
 )
-from src.models.schemas import DashboardStatsResponse, JobDescriptionResponse, CandidateResponse
+from src.models.schemas import DashboardStatsResponse
 
 router = APIRouter(prefix="/dashboard", tags=["Dashboard Statistics"])
 

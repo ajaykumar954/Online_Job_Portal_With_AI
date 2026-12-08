@@ -2,7 +2,7 @@
 
 import re
 import string
-from typing import List, Dict, Set, Optional, Tuple
+from typing import Dict, Optional
 from dataclasses import dataclass
 from enum import Enum
 

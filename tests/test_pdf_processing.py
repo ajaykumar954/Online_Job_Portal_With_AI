@@ -1,7 +1,6 @@
 """Tests for PDF and document processing."""
 
 import pytest
-from pathlib import Path
 from src.utils.file_utils import extract_text_from_file
 
 

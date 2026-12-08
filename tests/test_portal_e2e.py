@@ -323,3 +323,133 @@ async def test_two_sided_portal_end_to_end_workflow():
 
         assert (await ac.post("/auth/logout", headers=cand_headers)).status_code == 200
         assert (await ac.get("/candidate/dashboard", headers=cand_headers)).status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_portal_login_resume_authz_job_status_and_notifications():
+    """Verify login flows, resume ownership isolation, closed-job guard, and notification read endpoints."""
+    suffix = uuid.uuid4().hex[:8]
+    cand1_email = f"cand1_{suffix}@example.com"
+    cand2_email = f"cand2_{suffix}@example.com"
+    rec_email = f"rec_{suffix}@example.com"
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        # Unauthenticated request rejected
+        assert (await ac.get("/candidate/resumes")).status_code == 401
+        assert (await ac.get("/notifications/")).status_code == 401
+
+        # Register accounts
+        r1 = await ac.post(
+            "/auth/candidate/register",
+            json={"full_name": "Candidate One", "email": cand1_email, "password": "Password123!"},
+        )
+        assert r1.status_code == 201
+        r2 = await ac.post(
+            "/auth/candidate/register",
+            json={"full_name": "Candidate Two", "email": cand2_email, "password": "Password123!"},
+        )
+        assert r2.status_code == 201
+        rr = await ac.post(
+            "/auth/recruiter/register",
+            json={
+                "full_name": "Recruiter One",
+                "email": rec_email,
+                "password": "Password123!",
+                "company_name": f"Acme {suffix}",
+            },
+        )
+        assert rr.status_code == 201
+
+        # Wrong password rejected
+        bad_login = await ac.post(
+            "/auth/candidate/login",
+            json={"email": cand1_email, "password": "WrongPassword!"},
+        )
+        assert bad_login.status_code == 401
+
+        # Valid candidate & recruiter logins
+        c1_login = await ac.post(
+            "/auth/candidate/login",
+            json={"email": cand1_email, "password": "Password123!"},
+        )
+        assert c1_login.status_code == 200
+        c1_headers = {"Authorization": f"Bearer {c1_login.json()['access_token']}"}
+
+        c2_headers = {"Authorization": f"Bearer {r2.json()['access_token']}"}
+
+        rec_login = await ac.post(
+            "/auth/recruiter/login",
+            json={"email": rec_email, "password": "Password123!"},
+        )
+        assert rec_login.status_code == 200
+        rec_headers = {"Authorization": f"Bearer {rec_login.json()['access_token']}"}
+
+        # Candidate 1 uploads resume and previews/downloads it
+        docx_bytes = _make_docx_bytes("Candidate One\nSkills: Python, SQL, FastAPI\n")
+        up_res = await ac.post(
+            "/candidate/resumes",
+            headers=c1_headers,
+            files={
+                "file": (
+                    "cand1_cv.docx",
+                    docx_bytes,
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                )
+            },
+        )
+        assert up_res.status_code == 201
+        resume_id = up_res.json()["id"]
+
+        assert (await ac.get(f"/candidate/resumes/{resume_id}/preview-text", headers=c1_headers)).status_code == 200
+        assert (await ac.get(f"/candidate/resumes/{resume_id}/download", headers=c1_headers)).status_code == 200
+
+        # Candidate 2 cannot access Candidate 1's resume
+        assert (await ac.get(f"/candidate/resumes/{resume_id}/download", headers=c2_headers)).status_code == 404
+        assert (await ac.get(f"/candidate/resumes/{resume_id}/preview-text", headers=c2_headers)).status_code == 404
+
+        # Recruiter creates job, closes it, candidate cannot apply to CLOSED job, then reopens
+        job_res = await ac.post(
+            "/recruiter/jobs",
+            headers=rec_headers,
+            json={
+                "title": f"Backend Engineer {suffix}",
+                "description": "Python, FastAPI, PostgreSQL backend role with 2+ years experience.",
+            },
+        )
+        assert job_res.status_code == 201
+        job_id = job_res.json()["id"]
+
+        close_res = await ac.patch(f"/recruiter/jobs/{job_id}/status?status=CLOSED", headers=rec_headers)
+        assert close_res.status_code == 200
+        assert close_res.json()["status"] == "CLOSED"
+
+        closed_apply = await ac.post(
+            "/candidate/applications",
+            headers=c1_headers,
+            json={"job_id": job_id, "resume_id": resume_id},
+        )
+        assert closed_apply.status_code == 400
+
+        reopen_res = await ac.patch(f"/recruiter/jobs/{job_id}/status?status=ACTIVE", headers=rec_headers)
+        assert reopen_res.status_code == 200
+        assert reopen_res.json()["status"] == "ACTIVE"
+
+        # Apply successfully and verify notification read/read-all
+        ok_apply = await ac.post(
+            "/candidate/applications",
+            headers=c1_headers,
+            json={"job_id": job_id, "resume_id": resume_id},
+        )
+        assert ok_apply.status_code == 201
+
+        notifs = (await ac.get("/notifications/", headers=c1_headers)).json()
+        assert notifs["unread_count"] >= 1
+        notif_id = notifs["notifications"][0]["id"]
+        mark_one = await ac.post(f"/notifications/{notif_id}/read", headers=c1_headers)
+        assert mark_one.status_code == 200
+        assert mark_one.json()["is_read"] is True
+
+        mark_all = await ac.post("/notifications/read-all", headers=rec_headers)
+        assert mark_all.status_code == 200
+        rec_notifs_after = (await ac.get("/notifications/", headers=rec_headers)).json()
+        assert rec_notifs_after["unread_count"] == 0

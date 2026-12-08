@@ -1,16 +1,14 @@
 import re
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple, Any
+from typing import Dict, List, Optional
 from loguru import logger
 from src.utils.text_utils import (
-    clean_text,
     extract_emails,
     extract_phone_numbers,
     extract_skills_from_text,
     segment_sections,
     calculate_years_from_text,
     EDUCATION_KEYWORDS,
-    KNOWN_SKILLS,
 )
 from src.utils.file_utils import extract_text_from_file
 from src.models.schemas import (
@@ -21,7 +19,6 @@ from src.models.schemas import (
     Education,
     Certification,
     ExperienceLevel,
-    ProcessingStatus,
 )
 
 

@@ -1,18 +1,17 @@
 from datetime import datetime, timezone
-from typing import List, Dict, Any, Optional
+from typing import List
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, status
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, delete
+from sqlalchemy import select
 from loguru import logger
 
 from src.database.database import get_db
-from src.database.models import JobDescription, Candidate, MatchResult, Shortlist, InterviewInvitation
+from src.database.models import JobDescription, Candidate
 from src.models.schemas import (
     JobDescriptionCreate,
     JobDescriptionUpdate,
     JobDescriptionResponse,
     StructuredJobDescription,
-    CandidateProfile,
 )
 from src.agents.orchestrator import orchestrator
 from src.utils.file_utils import save_uploaded_file, extract_text_from_file
@@ -260,37 +259,6 @@ Bachelor's degree in Computer Science."""
     existing_cand = (await db.execute(stmt_cand)).scalar_one_or_none()
 
     if not existing_cand:
-        demo_cv_text = """Ajay Kumar
-Email: ajay@example.com
-Phone: +1 555-0199
-Location: San Francisco, CA
-
-Professional Summary:
-Passionate Software Engineer with 3 years of hands-on experience building scalable backend services and REST APIs with Python and FastAPI.
-
-Technical Skills:
-Python, FastAPI, SQL, PostgreSQL, Git, Docker, Machine Learning, Redis, Linux, Unit Testing
-
-Work Experience:
-Software Engineer | TechCore Solutions | 2023 - Present
-- Built high-throughput REST APIs using FastAPI and PostgreSQL.
-- Containerized microservices using Docker and maintained CI/CD pipelines with Git.
-- Optimized SQL database queries reducing latency by 35%.
-
-Junior Developer | DataWave Systems | 2021 - 2023
-- Developed Python data integration scripts and automated report generation.
-- Implemented unit tests and collaborated with frontend teams.
-
-Education:
-B.Tech Computer Science | State University | 2017 - 2021
-
-Certifications:
-Certified Docker Associate (2022)"""
-
-        # Parse profile
-        from src.utils.text_utils import segment_sections
-        parsed_profile = orchestrator.cv_agent.parse_cv.__wrapped__(orchestrator.cv_agent, "demo_cv.txt", "demo_cv.txt") if hasattr(orchestrator.cv_agent.parse_cv, "__wrapped__") else None
-
         # Build candidate profile directly with exact values
         demo_cand = Candidate(
             name="Ajay Kumar",

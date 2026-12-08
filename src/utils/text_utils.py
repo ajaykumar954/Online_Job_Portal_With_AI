@@ -1,6 +1,6 @@
 import re
 import unicodedata
-from typing import List, Dict, Optional, Tuple
+from typing import List, Dict
 
 
 # Pre-defined known skill patterns categorized for extraction and categorization
@@ -275,8 +275,6 @@ def segment_sections(text: str) -> Dict[str, str]:
             pat = rf"^(?:[\d\.\-\*\#\s]*)(?:{p})[\s\:\-]*$"
             all_header_patterns.append(pat)
             header_to_section[pat] = sec_name
-
-    combined_regex = re.compile("|".join(all_header_patterns), re.IGNORECASE | re.MULTILINE)
 
     lines = text.split("\n")
     sections: Dict[str, List[str]] = {

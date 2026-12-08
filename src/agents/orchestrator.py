@@ -1,11 +1,10 @@
-import asyncio
 from enum import Enum
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import List, Dict, Any, Optional
 from loguru import logger
-from src.agents.cv_processing_agent import cv_agent, cv_processing_agent, CVProcessingAgent
-from src.agents.job_description_agent import job_agent, job_description_agent, JobDescriptionAgent
+from src.agents.cv_processing_agent import cv_agent, CVProcessingAgent
+from src.agents.job_description_agent import job_agent, JobDescriptionAgent
 from src.agents.matching_agent import matching_agent, MatchingAgent
 from src.agents.shortlisting_agent import shortlisting_agent, ShortlistingAgent
 from src.agents.interview_agent import interview_agent, InterviewAgent

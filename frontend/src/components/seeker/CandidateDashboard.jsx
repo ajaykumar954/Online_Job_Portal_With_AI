@@ -270,7 +270,7 @@ export default function CandidateDashboard({
                   <button className="btn btn-secondary btn-sm" onClick={() => onOpenJobDetail(job)}>
                     Details
                   </button>
-                  {job.has_applied ? (
+                  {job.has_applied && !job.reapplication_allowed ? (
                     <span className="badge badge-success">Applied ({job.application_status})</span>
                   ) : (
                     <button className="btn btn-primary btn-sm" onClick={() => onOpenApply(job)}>

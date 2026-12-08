@@ -146,7 +146,7 @@ def _extract_pdf(path: Path) -> str:
 
     if not text_parts:
         logger.error(f"Failed to extract any text from PDF {path.name}")
-        raise ValueError(f"Error parsing PDF document: Unable to extract text content.")
+        raise ValueError("Error parsing PDF document: Unable to extract text content.")
 
     return clean_text("\n".join(text_parts))
 

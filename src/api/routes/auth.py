@@ -2,7 +2,7 @@ import secrets
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.security import HTTPAuthorizationCredentials
 from loguru import logger
 from sqlalchemy import select
@@ -29,6 +29,7 @@ from src.models.schemas import (
     UserOut,
 )
 from src.utils.security import (
+    _extract_token,
     bearer_scheme,
     create_access_token,
     decode_access_token,
@@ -221,12 +222,14 @@ async def reset_password(payload: ResetPasswordRequest, db: AsyncSession = Depen
 @router.post("/logout")
 async def logout(
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
+    token: Optional[str] = Query(default=None),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     """Invalidate current JWT session by recording its jti."""
-    if credentials and credentials.credentials:
-        payload = decode_access_token(credentials.credentials)
+    raw_token = _extract_token(credentials, token)
+    if raw_token:
+        payload = decode_access_token(raw_token)
         jti = payload.get("jti")
         exp = payload.get("exp")
         if jti:

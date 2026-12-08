@@ -6,10 +6,9 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.exceptions import RequestValidationError
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
-from loguru import logger
 
 from config import settings
-from src.utils.logging_utils import app_logger
+from src.utils.logging_utils import app_logger as logger
 from src.database.database import init_database, close_database, engine
 from src.api.routes.job_descriptions import router as jobs_router
 from src.api.routes.candidates import router as candidates_router

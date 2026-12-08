@@ -1,6 +1,5 @@
 """Integration tests for the AI Recruitment System."""
 
-import asyncio
 import pytest
 import tempfile
 import shutil

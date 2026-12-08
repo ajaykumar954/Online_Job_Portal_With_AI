@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Shield, Save } from 'lucide-react';
 import * as api from '../api';
 
@@ -8,8 +8,16 @@ export default function AccountSettings({ user, onUserUpdated, showToast }) {
   const [newPassword, setNewPassword] = useState('');
   const [saving, setSaving] = useState(false);
 
+  useEffect(() => {
+    setFullName(user?.full_name || '');
+  }, [user?.full_name]);
+
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (newPassword && !currentPassword) {
+      showToast('Please enter your current password to set a new password.', 'error');
+      return;
+    }
     setSaving(true);
     try {
       const payload = { full_name: fullName };

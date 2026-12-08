@@ -1,4 +1,3 @@
-import pytest
 from src.agents.matching_agent import matching_agent
 from src.models.schemas import (
     CandidateProfile,

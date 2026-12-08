@@ -1,8 +1,6 @@
-from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from loguru import logger
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -541,7 +539,9 @@ async def get_applicant_detail(
     db: AsyncSession = Depends(get_db),
 ) -> Dict[str, Any]:
     app_obj, job = await _get_owned_application(db, application_id, current_user.id)
-    cand_user = (await db.execute(select(User).where(User.id == app_obj.candidate_id))).scalar_one()
+    cand_user = (await db.execute(select(User).where(User.id == app_obj.candidate_id))).scalar_one_or_none()
+    if not cand_user:
+        raise HTTPException(status_code=404, detail="Candidate account not found.")
 
     if mark_under_review and app_obj.status == "APPLIED":
         app_obj.status = "UNDER_REVIEW"
@@ -744,7 +744,9 @@ async def schedule_applicant_interview(
     db: AsyncSession = Depends(get_db),
 ) -> Dict[str, Any]:
     app_obj, job = await _get_owned_application(db, payload.application_id, current_user.id)
-    cand_user = (await db.execute(select(User).where(User.id == app_obj.candidate_id))).scalar_one()
+    cand_user = (await db.execute(select(User).where(User.id == app_obj.candidate_id))).scalar_one_or_none()
+    if not cand_user:
+        raise HTTPException(status_code=404, detail="Candidate account not found.")
 
     subject, body = orchestrator.generate_interview(
         candidate_name=cand_user.full_name,

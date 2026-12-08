@@ -5,7 +5,7 @@ from email.mime.multipart import MIMEMultipart
 from typing import Dict, Any, Optional, Tuple
 from loguru import logger
 from config import settings
-from src.models.schemas import InterviewType, InterviewStatus
+from src.models.schemas import InterviewType
 
 
 class InterviewAgent:

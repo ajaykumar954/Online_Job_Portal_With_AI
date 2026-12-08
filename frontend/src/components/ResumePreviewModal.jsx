@@ -28,7 +28,7 @@ export default function ResumePreviewModal({
         .catch(() => setExtractedText('Unable to load text preview. Use Download to inspect the original file.'))
         .finally(() => setLoadingText(false));
     }
-  }, [isOpen, fileName, isPdf]);
+  }, [isOpen, fileName, isPdf, previewEndpoint]);
 
   if (!isOpen) return null;
 

@@ -10,7 +10,6 @@ from src.agents.matching_agent import matching_agent
 from src.agents.orchestrator import orchestrator
 from src.models.schemas import (
     CandidateProfile,
-    Certification,
     ContactInfo,
     Education,
     ExperienceLevel,
