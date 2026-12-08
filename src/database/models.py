@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional, Any
 from sqlalchemy import (
     Column,
@@ -15,6 +15,10 @@ from sqlalchemy.orm import declarative_base, relationship
 Base = declarative_base()
 
 
+def _utc_now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
 class JobDescription(Base):
     __tablename__ = "job_descriptions"
 
@@ -22,8 +26,8 @@ class JobDescription(Base):
     title = Column(String(255), nullable=False, index=True)
     description = Column(Text, nullable=False)
     structured_data = Column(JSON, nullable=True, default=dict)
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=_utc_now, nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=_utc_now, onupdate=_utc_now, nullable=False)
 
     # Relationships
     match_results = relationship("MatchResult", back_populates="job", cascade="all, delete-orphan")
@@ -42,8 +46,8 @@ class Candidate(Base):
     file_path = Column(String(500), nullable=False)
     structured_data = Column(JSON, nullable=True, default=dict)
     processing_status = Column(String(50), nullable=False, default="PENDING", index=True)  # PENDING, PROCESSING, COMPLETED, FAILED
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=_utc_now, nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=_utc_now, onupdate=_utc_now, nullable=False)
 
     # Relationships
     match_results = relationship("MatchResult", back_populates="candidate", cascade="all, delete-orphan")
@@ -63,7 +67,7 @@ class MatchResult(Base):
     recommendations = Column(JSON, nullable=False, default=list)
     matched_skills = Column(JSON, nullable=False, default=list)
     missing_skills = Column(JSON, nullable=False, default=list)
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=_utc_now, nullable=False)
 
     # Relationships
     job = relationship("JobDescription", back_populates="match_results")
@@ -80,7 +84,7 @@ class Shortlist(Base):
     score = Column(Float, nullable=False)
     status = Column(String(50), nullable=False, default="SHORTLISTED", index=True)  # SHORTLISTED, REJECTED, PENDING, REVIEW
     notes = Column(Text, nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=_utc_now, nullable=False)
 
     # Relationships
     job = relationship("JobDescription", back_populates="shortlists")
@@ -98,8 +102,8 @@ class InterviewInvitation(Base):
     body = Column(Text, nullable=False)
     interview_type = Column(String(50), nullable=False, default="technical")  # technical, behavioral, final
     status = Column(String(50), nullable=False, default="DRAFT", index=True)  # DRAFT, SENT, CANCELLED, COMPLETED
-    scheduled_at = Column(DateTime, nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    scheduled_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=_utc_now, nullable=False)
 
     # Relationships
     candidate = relationship("Candidate", back_populates="interviews")
@@ -114,8 +118,8 @@ class ProcessingBatch(Base):
     total_items = Column(Integer, nullable=False, default=0)
     processed_items = Column(Integer, nullable=False, default=0)
     status = Column(String(50), nullable=False, default="PENDING")  # PENDING, PROCESSING, COMPLETED, FAILED
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
-    completed_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime(timezone=True), default=_utc_now, nullable=False)
+    completed_at = Column(DateTime(timezone=True), nullable=True)
 
 
 class SystemLog(Base):
@@ -125,7 +129,7 @@ class SystemLog(Base):
     level = Column(String(50), nullable=False)
     message = Column(Text, nullable=False)
     module = Column(String(100), nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=_utc_now, nullable=False)
 
 
 class ModelCache(Base):
@@ -135,4 +139,4 @@ class ModelCache(Base):
     model_name = Column(String(100), nullable=False, index=True)
     cache_key = Column(String(255), nullable=False, unique=True, index=True)
     extra_metadata = Column(JSON, nullable=True, default=dict)  # extra_metadata instead of reserved metadata
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=_utc_now, nullable=False)
