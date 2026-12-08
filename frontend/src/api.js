@@ -5,253 +5,219 @@ const API_BASE_URL =
       ? "http://localhost:8000"
       : "";
 
-/**
- * Custom request wrapper providing consistent error handling,
- * header management, and response JSON parsing.
- */
+const TOKEN_STORAGE_KEY = "recruitiq_access_token";
+
+export function getAuthToken() {
+  return localStorage.getItem(TOKEN_STORAGE_KEY);
+}
+
+export function setAuthToken(token) {
+  if (token) {
+    localStorage.setItem(TOKEN_STORAGE_KEY, token);
+  } else {
+    localStorage.removeItem(TOKEN_STORAGE_KEY);
+  }
+}
+
+export function clearAuthToken() {
+  localStorage.removeItem(TOKEN_STORAGE_KEY);
+}
+
+export function getAuthFileUrl(endpoint) {
+  const token = getAuthToken();
+  const sep = endpoint.includes("?") ? "&" : "?";
+  return `${API_BASE_URL}${endpoint}${token ? `${sep}token=${encodeURIComponent(token)}` : ""}`;
+}
+
 async function request(endpoint, options = {}) {
   const url = `${API_BASE_URL}${endpoint}`;
-  
+  const token = getAuthToken();
+
   const headers = {
     ...(options.headers || {}),
   };
 
-  // Only set Content-Type to JSON if body is not FormData
-  if (!(options.body instanceof FormData)) {
+  if (token && !headers["Authorization"]) {
+    headers["Authorization"] = `Bearer ${token}`;
+  }
+
+  if (!(options.body instanceof FormData) && !headers["Content-Type"]) {
     headers["Content-Type"] = "application/json";
   }
 
-  try {
-    const response = await fetch(url, {
-      ...options,
-      headers,
-    });
+  const response = await fetch(url, {
+    ...options,
+    headers,
+  });
 
-    if (!response.ok) {
-      let errorDetail = `Request failed with status ${response.status}`;
-      try {
-        const errJson = await response.json();
+  if (!response.ok) {
+    let errorDetail = `Request failed with status ${response.status}`;
+    try {
+      const errJson = await response.json();
+      if (Array.isArray(errJson.detail)) {
+        errorDetail = errJson.detail.map((e) => e.msg || JSON.stringify(e)).join("; ");
+      } else {
         errorDetail = errJson.detail || errJson.message || JSON.stringify(errJson);
-      } catch (e) {
-        errorDetail = response.statusText || errorDetail;
       }
-      console.error(`[API Error] ${options.method || "GET"} ${url} ->`, errorDetail);
-      throw new Error(errorDetail);
+    } catch {
+      errorDetail = response.statusText || errorDetail;
     }
-
-    return await response.json();
-  } catch (error) {
-    console.error(`[Network/API Error] ${options.method || "GET"} ${url} ->`, error);
-    throw error;
+    const err = new Error(errorDetail);
+    err.status = response.status;
+    throw err;
   }
+
+  if (response.status === 204) return null;
+  return await response.json();
 }
 
-// --- Dashboard ---
-export async function getDashboardStats() {
-  return await request("/dashboard/stats");
-}
+// ============================================================================
+// Authentication
+// ============================================================================
+export const registerCandidate = (data) =>
+  request("/auth/candidate/register", { method: "POST", body: JSON.stringify(data) });
 
-// --- Job Descriptions ---
-export async function getJobs() {
-  return await request("/job-descriptions/");
-}
+export const loginCandidate = (data) =>
+  request("/auth/candidate/login", { method: "POST", body: JSON.stringify(data) });
 
-export async function getJob(id) {
-  if (!id) {
-    throw new Error("Invalid job ID provided.");
-  }
-  return await request(`/job-descriptions/${id}`);
-}
+export const registerRecruiter = (data) =>
+  request("/auth/recruiter/register", { method: "POST", body: JSON.stringify(data) });
 
-export async function createJob(data) {
-  return await request("/job-descriptions/", {
-    method: "POST",
-    body: JSON.stringify(data),
+export const loginRecruiter = (data) =>
+  request("/auth/recruiter/login", { method: "POST", body: JSON.stringify(data) });
+
+export const forgotPassword = (email) =>
+  request("/auth/forgot-password", { method: "POST", body: JSON.stringify({ email }) });
+
+export const resetPassword = (data) =>
+  request("/auth/reset-password", { method: "POST", body: JSON.stringify(data) });
+
+export const logoutUser = () => request("/auth/logout", { method: "POST" });
+
+export const getMe = () => request("/auth/me");
+
+export const updateAccountSettings = (data) =>
+  request("/auth/settings", { method: "PUT", body: JSON.stringify(data) });
+
+// ============================================================================
+// Job Discovery (Public / Candidate-Aware)
+// ============================================================================
+export function discoverJobs(params = {}) {
+  const qs = new URLSearchParams();
+  Object.entries(params).forEach(([k, v]) => {
+    if (v !== undefined && v !== null && String(v).trim() !== "" && v !== "ALL" && v !== "all") {
+      qs.set(k, String(v));
+    }
   });
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
+  return request(`/jobs/discover${suffix}`);
 }
 
-export async function updateJob(id, data) {
-  if (!id) {
-    throw new Error("Invalid job ID provided.");
-  }
-  return await request(`/job-descriptions/${id}`, {
-    method: "PUT",
-    body: JSON.stringify(data),
-  });
-}
+export const getJobDetail = (jobId) => request(`/jobs/${jobId}/detail`);
 
-export async function deleteJob(id) {
-  if (!id) {
-    throw new Error("Invalid job ID provided.");
-  }
-  return await request(`/job-descriptions/${id}`, {
-    method: "DELETE",
-  });
-}
+// ============================================================================
+// Candidate (Job Seeker) Portal
+// ============================================================================
+export const getCandidateDashboard = () => request("/candidate/dashboard");
+export const getCandidateProfile = () => request("/candidate/profile");
+export const updateCandidateProfile = (data) =>
+  request("/candidate/profile", { method: "PUT", body: JSON.stringify(data) });
 
-export async function uploadJobFile(file) {
+export const getRecommendedJobs = () => request("/candidate/recommendations");
+export const getSavedJobs = () => request("/candidate/saved-jobs");
+export const saveJob = (jobId) => request(`/candidate/saved-jobs/${jobId}`, { method: "POST" });
+export const unsaveJob = (jobId) => request(`/candidate/saved-jobs/${jobId}`, { method: "DELETE" });
+
+export const getResumes = () => request("/candidate/resumes");
+export const uploadResume = (file) => {
   const formData = new FormData();
   formData.append("file", file);
-  return await request("/job-descriptions/upload", {
-    method: "POST",
-    body: formData,
-  });
-}
-
-export async function seedDemoData() {
-  return await request("/job-descriptions/seed-demo", {
-    method: "POST",
-  });
-}
-
-// --- Candidates ---
-export async function getCandidates(statusFilter = null) {
-  const query = statusFilter ? `?status_filter=${encodeURIComponent(statusFilter)}` : "";
-  return await request(`/candidates/${query}`);
-}
-
-export async function getCandidate(id) {
-  if (!id) {
-    throw new Error("Invalid candidate ID provided.");
-  }
-  return await request(`/candidates/${id}`);
-}
-
-export async function uploadCV(file) {
+  return request("/candidate/resumes", { method: "POST", body: formData });
+};
+export const updateResumeParsed = (resumeId, data) =>
+  request(`/candidate/resumes/${resumeId}`, { method: "PUT", body: JSON.stringify(data) });
+export const setPrimaryResume = (resumeId) =>
+  request(`/candidate/resumes/${resumeId}/set-primary`, { method: "POST" });
+export const replaceResumeFile = (resumeId, file) => {
   const formData = new FormData();
   formData.append("file", file);
-  return await request("/candidates/upload-cv", {
-    method: "POST",
-    body: formData,
+  return request(`/candidate/resumes/${resumeId}/replace`, { method: "PUT", body: formData });
+};
+export const deleteResume = (resumeId) =>
+  request(`/candidate/resumes/${resumeId}`, { method: "DELETE" });
+export const getResumePreviewText = (resumeId) =>
+  request(`/candidate/resumes/${resumeId}/preview-text`);
+
+export const applyToJob = (data) =>
+  request("/candidate/applications", { method: "POST", body: JSON.stringify(data) });
+export const getMyApplications = () => request("/candidate/applications");
+export const getMyApplicationDetail = (appId) => request(`/candidate/applications/${appId}`);
+export const withdrawApplication = (appId) =>
+  request(`/candidate/applications/${appId}/withdraw`, { method: "POST" });
+export const getApplicationResumePreviewText = (appId) =>
+  request(`/candidate/applications/${appId}/resume/preview-text`);
+export const respondToInterview = (interviewId, data) =>
+  request(`/candidate/interviews/${interviewId}/respond`, { method: "POST", body: JSON.stringify(data) });
+
+// ============================================================================
+// Recruiter Portal
+// ============================================================================
+export const getRecruiterDashboard = () => request("/recruiter/dashboard");
+export const getRecruiterProfile = () => request("/recruiter/profile");
+export const updateRecruiterProfile = (data) =>
+  request("/recruiter/profile", { method: "PUT", body: JSON.stringify(data) });
+
+export const getRecruiterJobs = () => request("/recruiter/jobs");
+export const createRecruiterJob = (data) =>
+  request("/recruiter/jobs", { method: "POST", body: JSON.stringify(data) });
+export const updateRecruiterJob = (jobId, data) =>
+  request(`/recruiter/jobs/${jobId}`, { method: "PUT", body: JSON.stringify(data) });
+export const toggleRecruiterJobStatus = (jobId, status) =>
+  request(`/recruiter/jobs/${jobId}/status?status=${encodeURIComponent(status)}`, { method: "PATCH" });
+export const deleteRecruiterJob = (jobId) =>
+  request(`/recruiter/jobs/${jobId}`, { method: "DELETE" });
+
+export function getRecruiterApplicants(params = {}) {
+  const qs = new URLSearchParams();
+  Object.entries(params).forEach(([k, v]) => {
+    if (v !== undefined && v !== null && String(v).trim() !== "" && v !== "ALL") {
+      qs.set(k, String(v));
+    }
   });
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
+  return request(`/recruiter/applicants${suffix}`);
 }
+export const getRecruiterApplicantDetail = (appId, markUnderReview = false) =>
+  request(`/recruiter/applications/${appId}?mark_under_review=${markUnderReview}`);
+export const updateApplicationStatus = (appId, data) =>
+  request(`/recruiter/applications/${appId}/status`, { method: "PATCH", body: JSON.stringify(data) });
+export const bulkShortlistApplicants = (data) =>
+  request("/recruiter/applications/bulk-shortlist", { method: "POST", body: JSON.stringify(data) });
+export const addApplicationNote = (appId, note) =>
+  request(`/recruiter/applications/${appId}/notes`, { method: "POST", body: JSON.stringify({ note }) });
+export const getRecruiterApplicantResumePreviewText = (appId) =>
+  request(`/recruiter/applications/${appId}/resume/preview-text`);
 
-export async function batchUploadCV(files) {
-  const formData = new FormData();
-  for (let i = 0; i < files.length; i++) {
-    formData.append("files", files[i]);
-  }
-  return await request("/candidates/batch-upload", {
-    method: "POST",
-    body: formData,
-  });
-}
+export const getRecruiterInterviews = () => request("/recruiter/interviews");
+export const scheduleApplicantInterview = (data) =>
+  request("/recruiter/interviews", { method: "POST", body: JSON.stringify(data) });
+export const sendRecruiterInterview = (interviewId) =>
+  request(`/recruiter/interviews/${interviewId}/send`, { method: "POST" });
+export const updateRecruiterInterview = (interviewId, data) =>
+  request(`/recruiter/interviews/${interviewId}`, { method: "PUT", body: JSON.stringify(data) });
+export const deleteRecruiterInterview = (interviewId) =>
+  request(`/recruiter/interviews/${interviewId}`, { method: "DELETE" });
 
-export async function deleteCandidate(id) {
-  if (!id) {
-    throw new Error("Invalid candidate ID provided.");
-  }
-  return await request(`/candidates/${id}`, {
-    method: "DELETE",
-  });
-}
+// ============================================================================
+// Notifications
+// ============================================================================
+export const getNotifications = () => request("/notifications/");
+export const markNotificationRead = (id) =>
+  request(`/notifications/${id}/read`, { method: "POST" });
+export const markAllNotificationsRead = () =>
+  request("/notifications/read-all", { method: "POST" });
 
-// --- AI Matching ---
-export async function matchJob(jobId) {
-  if (!jobId) {
-    throw new Error("Invalid job ID provided.");
-  }
-  return await request(`/matching/match-job/${jobId}`, {
-    method: "POST",
-  });
-}
-
-export async function matchCandidate(candidateId) {
-  if (!candidateId) {
-    throw new Error("Invalid candidate ID provided.");
-  }
-  return await request(`/matching/match-candidate/${candidateId}`, {
-    method: "POST",
-  });
-}
-
-export async function getMatchResults(jobId) {
-  if (!jobId) {
-    throw new Error("Invalid job ID provided.");
-  }
-  return await request(`/matching/results/${jobId}`);
-}
-
-// --- Shortlisting ---
-export async function createShortlist(jobId, criteria = {}) {
-  if (!jobId) {
-    throw new Error("Invalid job ID provided.");
-  }
-  return await request(`/shortlisting/${jobId}`, {
-    method: "POST",
-    body: JSON.stringify(criteria),
-  });
-}
-
-export async function getShortlist(jobId) {
-  if (!jobId) {
-    throw new Error("Invalid job ID provided.");
-  }
-  return await request(`/shortlisting/${jobId}`);
-}
-
-export async function updateShortlist(id, data) {
-  if (!id) {
-    throw new Error("Invalid shortlist ID provided.");
-  }
-  return await request(`/shortlisting/${id}`, {
-    method: "PUT",
-    body: JSON.stringify(data),
-  });
-}
-
-export async function deleteShortlist(id) {
-  if (!id) {
-    throw new Error("Invalid shortlist ID provided.");
-  }
-  return await request(`/shortlisting/${id}`, {
-    method: "DELETE",
-  });
-}
-
-// --- Interviews ---
-export async function getInterviews() {
-  return await request("/interviews/");
-}
-
-export async function getInterview(id) {
-  if (!id) {
-    throw new Error("Invalid interview ID provided.");
-  }
-  return await request(`/interviews/${id}`);
-}
-
-export async function generateInterview(data) {
-  return await request("/interviews/generate", {
-    method: "POST",
-    body: JSON.stringify(data),
-  });
-}
-
-export async function sendInterview(id) {
-  if (!id) {
-    throw new Error("Invalid interview ID provided.");
-  }
-  return await request(`/interviews/send/${id}`, {
-    method: "POST",
-  });
-}
-
-export async function updateInterview(id, data) {
-  if (!id) {
-    throw new Error("Invalid interview ID provided.");
-  }
-  return await request(`/interviews/${id}`, {
-    method: "PUT",
-    body: JSON.stringify(data),
-  });
-}
-
-export async function deleteInterview(id) {
-  if (!id) {
-    throw new Error("Invalid interview ID provided.");
-  }
-  return await request(`/interviews/${id}`, {
-    method: "DELETE",
-  });
-}
+// ============================================================================
+// Legacy Recruiter Utility Endpoints (Preserved for compatibility)
+// ============================================================================
+export const seedDemoData = () => request("/job-descriptions/seed-demo", { method: "POST" });

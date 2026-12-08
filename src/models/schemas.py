@@ -177,6 +177,7 @@ class CandidateProfile(BaseModel):
     experience_level: ExperienceLevel = ExperienceLevel.FRESHER
     education: List[Education] = Field(default_factory=list)
     certifications: List[Certification] = Field(default_factory=list)
+    projects: List[Dict[str, Any]] = Field(default_factory=list)
     summary: Optional[str] = None
     raw_text: Optional[str] = None
     cv_file_path: Optional[str] = None
@@ -349,3 +350,239 @@ class ErrorResponse(BaseModel):
     detail: str
     code: Optional[str] = None
     field_errors: Optional[Dict[str, List[str]]] = None
+
+
+# ==============================================================================
+# Two-Sided Job Portal Schemas (Auth, Profiles, Resumes, Applications, Alerts)
+# ==============================================================================
+
+class UserRole(str, Enum):
+    CANDIDATE = "candidate"
+    RECRUITER = "recruiter"
+
+
+class ApplicationStatus(str, Enum):
+    APPLIED = "APPLIED"
+    UNDER_REVIEW = "UNDER_REVIEW"
+    SHORTLISTED = "SHORTLISTED"
+    INTERVIEW_SCHEDULED = "INTERVIEW_SCHEDULED"
+    SELECTED = "SELECTED"
+    REJECTED = "REJECTED"
+    WITHDRAWN = "WITHDRAWN"
+
+
+class CandidateRegisterRequest(BaseModel):
+    full_name: str = Field(min_length=2, max_length=255)
+    email: EmailStr
+    password: str = Field(min_length=6, max_length=128)
+    phone: Optional[str] = None
+    location: Optional[str] = None
+    preferred_role: Optional[str] = None
+    preferred_location: Optional[str] = None
+
+
+class RecruiterRegisterRequest(BaseModel):
+    full_name: str = Field(min_length=2, max_length=255)
+    email: EmailStr
+    password: str = Field(min_length=6, max_length=128)
+    company_name: str = Field(min_length=2, max_length=255)
+    company_website: Optional[str] = None
+    company_industry: Optional[str] = None
+    company_description: Optional[str] = None
+    company_location: Optional[str] = None
+    job_title: Optional[str] = "Talent Acquisition Specialist"
+    phone: Optional[str] = None
+
+
+class LoginRequest(BaseModel):
+    email: EmailStr
+    password: str
+
+
+class ForgotPasswordRequest(BaseModel):
+    email: EmailStr
+
+
+class ResetPasswordRequest(BaseModel):
+    email: EmailStr
+    reset_token: str
+    new_password: str = Field(min_length=6, max_length=128)
+
+
+class AccountSettingsUpdate(BaseModel):
+    full_name: Optional[str] = None
+    current_password: Optional[str] = None
+    new_password: Optional[str] = Field(default=None, min_length=6, max_length=128)
+
+
+class CompanyOut(BaseModel):
+    id: int
+    name: str
+    website: Optional[str] = None
+    industry: Optional[str] = None
+    description: Optional[str] = None
+    location: Optional[str] = None
+    logo_url: Optional[str] = None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class UserOut(BaseModel):
+    id: int
+    email: str
+    full_name: str
+    role: str
+    is_active: bool
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class AuthResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    user: UserOut
+    company: Optional[CompanyOut] = None
+
+
+class CandidateProfileUpdate(BaseModel):
+    full_name: Optional[str] = None
+    headline: Optional[str] = None
+    phone: Optional[str] = None
+    location: Optional[str] = None
+    preferred_role: Optional[str] = None
+    preferred_location: Optional[str] = None
+    skills: Optional[List[str]] = None
+    education: Optional[List[Dict[str, Any]]] = None
+    work_experience: Optional[List[Dict[str, Any]]] = None
+    projects: Optional[List[Dict[str, Any]]] = None
+    certifications: Optional[List[Dict[str, Any]]] = None
+    total_experience_years: Optional[float] = None
+    experience_level: Optional[str] = None
+    summary: Optional[str] = None
+    linkedin_url: Optional[str] = None
+    github_url: Optional[str] = None
+    portfolio_url: Optional[str] = None
+
+
+class CandidateProfileOut(BaseModel):
+    user_id: int
+    full_name: str
+    email: str
+    headline: Optional[str] = None
+    phone: Optional[str] = None
+    location: Optional[str] = None
+    preferred_role: Optional[str] = None
+    preferred_location: Optional[str] = None
+    skills: List[str] = Field(default_factory=list)
+    education: List[Dict[str, Any]] = Field(default_factory=list)
+    work_experience: List[Dict[str, Any]] = Field(default_factory=list)
+    projects: List[Dict[str, Any]] = Field(default_factory=list)
+    certifications: List[Dict[str, Any]] = Field(default_factory=list)
+    total_experience_years: float = 0.0
+    experience_level: str = "FRESHER"
+    summary: Optional[str] = None
+    linkedin_url: Optional[str] = None
+    github_url: Optional[str] = None
+    portfolio_url: Optional[str] = None
+    profile_completion: int = 0
+
+
+class RecruiterProfileUpdate(BaseModel):
+    full_name: Optional[str] = None
+    job_title: Optional[str] = None
+    phone: Optional[str] = None
+    department: Optional[str] = None
+    company_name: Optional[str] = None
+    company_website: Optional[str] = None
+    company_industry: Optional[str] = None
+    company_description: Optional[str] = None
+    company_location: Optional[str] = None
+    company_logo_url: Optional[str] = None
+
+
+class ResumeParsedUpdate(BaseModel):
+    name: Optional[str] = None
+    email: Optional[str] = None
+    phone: Optional[str] = None
+    skills: Optional[List[str]] = None
+    education: Optional[List[Dict[str, Any]]] = None
+    work_experience: Optional[List[Dict[str, Any]]] = None
+    projects: Optional[List[Dict[str, Any]]] = None
+    certifications: Optional[List[Dict[str, Any]]] = None
+    total_experience_years: Optional[float] = None
+    summary: Optional[str] = None
+    sync_to_profile: bool = True
+
+
+class ResumeOut(BaseModel):
+    id: int
+    user_id: int
+    file_name: str
+    file_size: int
+    mime_type: Optional[str] = None
+    is_primary: bool
+    parsed_data: Dict[str, Any] = Field(default_factory=dict)
+    processing_status: str
+    created_at: datetime
+    updated_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class PortalJobCreate(BaseModel):
+    title: str = Field(min_length=2, max_length=255)
+    description: str = Field(min_length=10)
+    location: Optional[str] = None
+    salary_range: Optional[str] = None
+    employment_type: Optional[str] = None
+    work_mode: Optional[str] = None
+    experience_level: Optional[str] = None
+    status: str = "ACTIVE"
+
+
+class PortalJobUpdate(BaseModel):
+    title: Optional[str] = None
+    description: Optional[str] = None
+    location: Optional[str] = None
+    salary_range: Optional[str] = None
+    employment_type: Optional[str] = None
+    work_mode: Optional[str] = None
+    experience_level: Optional[str] = None
+    status: Optional[str] = None
+
+
+class ApplicationCreate(BaseModel):
+    job_id: int
+    resume_id: int
+    cover_letter: Optional[str] = None
+
+
+class ApplicationStatusUpdate(BaseModel):
+    status: ApplicationStatus
+    recruiter_feedback: Optional[str] = None
+    reapplication_allowed: Optional[bool] = None
+
+
+class BulkShortlistRequest(BaseModel):
+    application_ids: List[int]
+    status: ApplicationStatus = ApplicationStatus.SHORTLISTED
+    recruiter_feedback: Optional[str] = None
+
+
+class RecruiterNoteCreate(BaseModel):
+    note: str = Field(min_length=1)
+
+
+class PortalInterviewCreate(BaseModel):
+    application_id: int
+    interview_type: InterviewType = InterviewType.TECHNICAL
+    scheduled_at: Optional[datetime] = None
+    custom_notes: Optional[str] = None
+    send_immediately: bool = False
+
+
+class InterviewRespondRequest(BaseModel):
+    response: str  # ACCEPTED, DECLINED, RESCHEDULE_REQUESTED
+    note: Optional[str] = None
+

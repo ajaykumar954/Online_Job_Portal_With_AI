@@ -1,22 +1,47 @@
 import React from 'react';
 import {
   LayoutDashboard,
+  Search,
+  Sparkles,
+  Bookmark,
+  ClipboardList,
+  FileText,
+  User,
+  Bell,
+  Settings,
+  LogOut,
   Briefcase,
   Users,
-  Sparkles,
   ListOrdered,
   CalendarCheck,
+  Building2,
 } from 'lucide-react';
 
-export default function Sidebar({ activeTab, setActiveTab, stats }) {
-  const navItems = [
+export default function Sidebar({ role, activeTab, setActiveTab, badges = {}, onLogout }) {
+  const seekerItems = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-    { id: 'jobs', label: 'Job Openings', icon: Briefcase, count: stats?.total_jobs },
-    { id: 'candidates', label: 'Candidates', icon: Users, count: stats?.total_candidates },
-    { id: 'matching', label: 'AI Matching', icon: Sparkles, count: stats?.total_matches },
-    { id: 'shortlist', label: 'Shortlist', icon: ListOrdered, count: stats?.shortlisted_candidates },
-    { id: 'interviews', label: 'Interviews', icon: CalendarCheck, count: stats?.scheduled_interviews },
+    { id: 'find-jobs', label: 'Find Jobs', icon: Search, count: badges.totalJobs },
+    { id: 'recommended', label: 'Recommended Jobs', icon: Sparkles, count: badges.recommended },
+    { id: 'saved-jobs', label: 'Saved Jobs', icon: Bookmark, count: badges.savedJobs },
+    { id: 'applications', label: 'My Applications', icon: ClipboardList, count: badges.applications },
+    { id: 'resume', label: 'My Resume', icon: FileText, count: badges.resumes },
+    { id: 'profile', label: 'My Profile', icon: User },
+    { id: 'notifications', label: 'Notifications', icon: Bell, count: badges.unreadNotifications },
+    { id: 'settings', label: 'Settings', icon: Settings },
   ];
+
+  const recruiterItems = [
+    { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+    { id: 'jobs', label: 'My Job Postings', icon: Briefcase, count: badges.jobs },
+    { id: 'applicants', label: 'Applicants', icon: Users, count: badges.applicants },
+    { id: 'shortlist', label: 'Shortlisted Candidates', icon: ListOrdered, count: badges.shortlisted },
+    { id: 'interviews', label: 'Interviews', icon: CalendarCheck, count: badges.interviews },
+    { id: 'notifications', label: 'Notifications', icon: Bell, count: badges.unreadNotifications },
+    { id: 'company-profile', label: 'Company Profile', icon: Building2 },
+    { id: 'settings', label: 'Settings', icon: Settings },
+  ];
+
+  const navItems = role === 'recruiter' ? recruiterItems : seekerItems;
 
   return (
     <aside className="sidebar">
@@ -25,7 +50,9 @@ export default function Sidebar({ activeTab, setActiveTab, stats }) {
           <div className="logo-icon">IQ</div>
           <div>
             <div className="brand-title">RecruitIQ</div>
-            <div className="brand-tagline">Smarter Hiring. Better Talent.</div>
+            <div className="brand-tagline">
+              {role === 'recruiter' ? 'Recruiter Workspace' : 'Job Seeker Portal'}
+            </div>
           </div>
         </div>
       </div>
@@ -46,10 +73,16 @@ export default function Sidebar({ activeTab, setActiveTab, stats }) {
                 <span
                   style={{
                     fontSize: '0.72rem',
-                    padding: '2px 6px',
+                    padding: '2px 7px',
                     borderRadius: '10px',
-                    background: isActive ? 'rgba(255,255,255,0.25)' : '#1e293b',
-                    color: isActive ? '#ffffff' : '#94a3b8',
+                    background:
+                      item.id === 'notifications' && !isActive
+                        ? '#ef4444'
+                        : isActive
+                          ? 'rgba(255,255,255,0.25)'
+                          : '#1e293b',
+                    color: '#ffffff',
+                    fontWeight: 600,
                   }}
                 >
                   {item.count}
@@ -58,14 +91,25 @@ export default function Sidebar({ activeTab, setActiveTab, stats }) {
             </button>
           );
         })}
+
+        <div style={{ marginTop: 'auto', paddingTop: '12px', borderTop: '1px solid #1e293b' }}>
+          <button
+            className="nav-item"
+            onClick={onLogout}
+            style={{ color: '#fda4af' }}
+          >
+            <LogOut size={18} />
+            <span>Logout</span>
+          </button>
+        </div>
       </nav>
 
       <div className="sidebar-footer">
         <div className="status-indicator">
           <span className="status-dot"></span>
-          <span>System Online</span>
+          <span>{role === 'recruiter' ? 'Recruiter Mode' : 'Candidate Mode'}</span>
         </div>
-        <span style={{ fontSize: '0.7rem' }}>v1.0.0</span>
+        <span style={{ fontSize: '0.7rem' }}>v2.0</span>
       </div>
     </aside>
   );

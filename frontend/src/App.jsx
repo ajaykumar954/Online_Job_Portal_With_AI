@@ -1,57 +1,60 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { CheckCircle2, AlertCircle, Info } from 'lucide-react';
 import * as api from './api';
+import AuthPortal from './components/AuthPortal';
 import Sidebar from './components/Sidebar';
 import Header from './components/Header';
-import Dashboard from './components/Dashboard';
-import JobList from './components/JobList';
-import JobForm from './components/JobForm';
-import JobDetails from './components/JobDetails';
-import CandidateList from './components/CandidateList';
-import CandidateDetails from './components/CandidateDetails';
-import CVUpload from './components/CVUpload';
-import MatchingResults from './components/MatchingResults';
-import Shortlist from './components/Shortlist';
-import InterviewManager from './components/InterviewManager';
-import { CheckCircle2, AlertCircle, Info } from 'lucide-react';
+import NotificationsPage from './components/NotificationsPage';
+import AccountSettings from './components/AccountSettings';
+
+// Job Seeker Pages
+import CandidateDashboard from './components/seeker/CandidateDashboard';
+import JobSearch, { JobDetailAndApplyModals } from './components/seeker/JobSearch';
+import RecommendedJobs from './components/seeker/RecommendedJobs';
+import SavedJobs from './components/seeker/SavedJobs';
+import MyApplications from './components/seeker/MyApplications';
+import ResumeManager from './components/seeker/ResumeManager';
+import CandidateProfilePage from './components/seeker/CandidateProfilePage';
+
+// Recruiter Pages
+import RecruiterDashboard from './components/recruiter/RecruiterDashboard';
+import RecruiterJobsPage from './components/recruiter/RecruiterJobsPage';
+import ApplicantManager from './components/recruiter/ApplicantManager';
+import RecruiterShortlistPage from './components/recruiter/RecruiterShortlistPage';
+import RecruiterInterviewsPage from './components/recruiter/RecruiterInterviewsPage';
+import CompanyProfilePage from './components/recruiter/CompanyProfilePage';
 
 export default function App() {
-  // Navigation
+  const [authLoading, setAuthLoading] = useState(true);
+  const [user, setUser] = useState(null);
   const [activeTab, setActiveTab] = useState('dashboard');
-
-  // Core Data
-  const [stats, setStats] = useState(null);
-  const [jobs, setJobs] = useState([]);
-  const [candidates, setCandidates] = useState([]);
-  const [interviews, setInterviews] = useState([]);
-
-  // Matching & Shortlisting state
-  const [selectedJobId, setSelectedJobId] = useState(null);
-  const [matchData, setMatchData] = useState(null);
-  const [shortlistData, setShortlistData] = useState([]);
-
-  // Loading States
-  const [isLoading, setIsLoading] = useState(false);
-  const [isMatching, setIsMatching] = useState(false);
-  const [isUploading, setIsUploading] = useState(false);
-  const [isSavingJob, setIsSavingJob] = useState(false);
-  const [isSeeding, setIsSeeding] = useState(false);
-
-  // Modals
-  const [isJobModalOpen, setIsJobModalOpen] = useState(false);
-  const [editingJob, setEditingJob] = useState(null);
-  const [inspectingJob, setInspectingJob] = useState(null);
-
-  const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
-  const [inspectingCandidate, setInspectingCandidate] = useState(null);
-
-  const [interviewModal, setInterviewModal] = useState({
-    isOpen: false,
-    candidateId: null,
-    jobId: null,
-  });
-
-  // Toasts
   const [toasts, setToasts] = useState([]);
+
+  // Shared notifications state
+  const [notificationsData, setNotificationsData] = useState({ unread_count: 0, notifications: [] });
+
+  // Job Seeker state
+  const [candidateDash, setCandidateDash] = useState(null);
+  const [candidateProfile, setCandidateProfile] = useState(null);
+  const [resumes, setResumes] = useState([]);
+  const [recommendations, setRecommendations] = useState([]);
+  const [savedJobs, setSavedJobs] = useState([]);
+  const [myApplications, setMyApplications] = useState([]);
+  const [seekerLoading, setSeekerLoading] = useState(false);
+  const [inspectingJob, setInspectingJob] = useState(null);
+  const [applyingJob, setApplyingJob] = useState(null);
+  const [jobSearchRefresh, setJobSearchRefresh] = useState(0);
+
+  // Recruiter state
+  const [recruiterDash, setRecruiterDash] = useState(null);
+  const [recruiterProfile, setRecruiterProfile] = useState(null);
+  const [recruiterJobs, setRecruiterJobs] = useState([]);
+  const [recruiterApplicants, setRecruiterApplicants] = useState([]);
+  const [recruiterInterviews, setRecruiterInterviews] = useState([]);
+  const [recruiterLoading, setRecruiterLoading] = useState(false);
+  const [applicantJobFilter, setApplicantJobFilter] = useState(null);
+  const [newJobModalTrigger, setNewJobModalTrigger] = useState(0);
+  const [preselectedInterviewApp, setPreselectedInterviewApp] = useState(null);
 
   const showToast = useCallback((message, type = 'info') => {
     const id = Date.now() + Math.random();
@@ -61,274 +64,209 @@ export default function App() {
     }, 4500);
   }, []);
 
-  // --- Initial Data Loading ---
-  const refreshAllData = useCallback(async () => {
+  const loadNotifications = useCallback(async () => {
     try {
-      setIsLoading(true);
-      const [dashStats, jobList, candList, intList] = await Promise.allSettled([
-        api.getDashboardStats(),
-        api.getJobs(),
-        api.getCandidates(),
-        api.getInterviews(),
-      ]);
-
-      if (dashStats.status === 'fulfilled') setStats(dashStats.value);
-      if (jobList.status === 'fulfilled') {
-        setJobs(jobList.value);
-        if (jobList.value.length > 0 && !selectedJobId) {
-          setSelectedJobId(jobList.value[0].id);
-        }
-      }
-      if (candList.status === 'fulfilled') setCandidates(candList.value);
-      if (intList.status === 'fulfilled') setInterviews(intList.value);
-    } catch (err) {
-      console.error('Failed to load initial data:', err);
-      showToast('Unable to connect to backend service. Please verify port 8000.', 'error');
-    } finally {
-      setIsLoading(false);
+      const res = await api.getNotifications();
+      setNotificationsData(res);
+    } catch {
+      // Ignore transient polling failures
     }
-  }, [selectedJobId, showToast]);
-
-  useEffect(() => {
-    refreshAllData();
   }, []);
 
-  // --- Job Handlers ---
-  const handleSaveJob = async (formData) => {
+  const loadSeekerData = useCallback(async (silent = false) => {
+    if (!silent) setSeekerLoading(true);
     try {
-      setIsSavingJob(true);
-      if (editingJob?.id) {
-        await api.updateJob(editingJob.id, formData);
-        showToast(`Job "${formData.title}" updated successfully.`, 'success');
+      const [dash, prof, resList, recList, savedList, appsList] = await Promise.allSettled([
+        api.getCandidateDashboard(),
+        api.getCandidateProfile(),
+        api.getResumes(),
+        api.getRecommendedJobs(),
+        api.getSavedJobs(),
+        api.getMyApplications(),
+      ]);
+      if (dash.status === 'fulfilled') setCandidateDash(dash.value);
+      if (prof.status === 'fulfilled') setCandidateProfile(prof.value);
+      if (resList.status === 'fulfilled') setResumes(resList.value);
+      if (recList.status === 'fulfilled') setRecommendations(recList.value.recommendations || []);
+      if (savedList.status === 'fulfilled') setSavedJobs(savedList.value);
+      if (appsList.status === 'fulfilled') setMyApplications(appsList.value);
+      setJobSearchRefresh((n) => n + 1);
+      await loadNotifications();
+    } finally {
+      if (!silent) setSeekerLoading(false);
+    }
+  }, [loadNotifications]);
+
+  const loadRecruiterData = useCallback(async (silent = false) => {
+    if (!silent) setRecruiterLoading(true);
+    try {
+      const [dash, prof, jobsList, appsList, intList] = await Promise.allSettled([
+        api.getRecruiterDashboard(),
+        api.getRecruiterProfile(),
+        api.getRecruiterJobs(),
+        api.getRecruiterApplicants(),
+        api.getRecruiterInterviews(),
+      ]);
+      if (dash.status === 'fulfilled') setRecruiterDash(dash.value);
+      if (prof.status === 'fulfilled') setRecruiterProfile(prof.value);
+      if (jobsList.status === 'fulfilled') setRecruiterJobs(jobsList.value);
+      if (appsList.status === 'fulfilled') setRecruiterApplicants(appsList.value);
+      if (intList.status === 'fulfilled') setRecruiterInterviews(intList.value);
+      await loadNotifications();
+    } finally {
+      if (!silent) setRecruiterLoading(false);
+    }
+  }, [loadNotifications]);
+
+  // Restore active session on page load
+  useEffect(() => {
+    const token = api.getAuthToken();
+    if (!token) {
+      setAuthLoading(false);
+      return;
+    }
+    api
+      .getMe()
+      .then((res) => {
+        setUser(res.user);
+        setActiveTab('dashboard');
+      })
+      .catch(() => {
+        api.clearAuthToken();
+        setUser(null);
+      })
+      .finally(() => setAuthLoading(false));
+  }, []);
+
+  // Load role-specific workspace data when logged in
+  useEffect(() => {
+    if (!user) return;
+    if (user.role === 'candidate') {
+      loadSeekerData();
+    } else if (user.role === 'recruiter') {
+      loadRecruiterData();
+    }
+  }, [user, loadSeekerData, loadRecruiterData]);
+
+  // Periodic notification refresh
+  useEffect(() => {
+    if (!user) return;
+    const timer = setInterval(loadNotifications, 30000);
+    return () => clearInterval(timer);
+  }, [user, loadNotifications]);
+
+  const handleAuthSuccess = (authRes) => {
+    setUser(authRes.user);
+    setActiveTab('dashboard');
+  };
+
+  const handleLogout = async () => {
+    try {
+      await api.logoutUser();
+    } catch {
+      // Proceed even if token already expired
+    }
+    api.clearAuthToken();
+    setUser(null);
+    setCandidateDash(null);
+    setRecruiterDash(null);
+    setActiveTab('dashboard');
+    showToast('Logged out safely.', 'info');
+  };
+
+  const handleToggleSaveJob = async (job) => {
+    try {
+      if (job.is_saved) {
+        await api.unsaveJob(job.id);
+        showToast(`Removed "${job.title}" from Saved Jobs.`, 'info');
       } else {
-        const created = await api.createJob(formData);
-        showToast(`Job "${created.title}" created and analyzed by NLP.`, 'success');
-        setSelectedJobId(created.id);
+        await api.saveJob(job.id);
+        showToast(`Saved "${job.title}" to bookmarks.`, 'success');
       }
-      setIsJobModalOpen(false);
-      setEditingJob(null);
-      refreshAllData();
+      await loadSeekerData(true);
     } catch (err) {
-      showToast(err.message || 'Failed to save job.', 'error');
-    } finally {
-      setIsSavingJob(false);
+      showToast(err.message || 'Unable to update saved jobs.', 'error');
     }
   };
 
-  const handleDeleteJob = async (jobId) => {
-    if (!jobId) {
-      showToast('Invalid job ID.', 'error');
-      return;
-    }
+  const handleOpenJobDetail = async (job) => {
     try {
-      await api.deleteJob(jobId);
-      showToast('Job opening deleted.', 'info');
-      if (selectedJobId === jobId) setSelectedJobId(null);
-      refreshAllData();
-    } catch (err) {
-      showToast(err.message || 'Failed to delete job.', 'error');
+      const full = await api.getJobDetail(job.id);
+      setInspectingJob(full);
+    } catch {
+      setInspectingJob(job);
     }
   };
 
-  // --- Candidate & CV Upload Handlers ---
-  const handleUploadSingleCV = async (file) => {
+  const handleMarkNotificationRead = async (id) => {
     try {
-      setIsUploading(true);
-      const res = await api.uploadCV(file);
-      showToast(`CV for "${res.name || file.name}" parsed successfully.`, 'success');
-      refreshAllData();
-      return res;
+      await api.markNotificationRead(id);
+      await loadNotifications();
     } catch (err) {
-      showToast(err.message || 'CV processing failed.', 'error');
-      throw err;
-    } finally {
-      setIsUploading(false);
+      showToast(err.message || 'Failed to mark notification read.', 'error');
     }
   };
 
-  const handleUploadBatchCV = async (files) => {
+  const handleMarkAllRead = async () => {
     try {
-      setIsUploading(true);
-      const results = await api.batchUploadCV(files);
-      showToast(`Batch uploaded and processed ${results.length} resumes.`, 'success');
-      refreshAllData();
-      return results;
+      await api.markAllNotificationsRead();
+      await loadNotifications();
+      showToast('All notifications marked as read.', 'info');
     } catch (err) {
-      showToast(err.message || 'Batch upload encountered an error.', 'error');
-      throw err;
-    } finally {
-      setIsUploading(false);
+      showToast(err.message || 'Failed to update notifications.', 'error');
     }
   };
 
-  const handleDeleteCandidate = async (candId) => {
-    if (!candId) {
-      showToast('Invalid candidate ID.', 'error');
-      return;
-    }
-    try {
-      await api.deleteCandidate(candId);
-      showToast('Candidate profile removed.', 'info');
-      refreshAllData();
-    } catch (err) {
-      showToast(err.message || 'Failed to remove candidate.', 'error');
-    }
-  };
+  if (authLoading) {
+    return (
+      <div className="auth-shell">
+        <div className="card" style={{ padding: '32px 48px', textAlign: 'center' }}>
+          <div style={{ fontWeight: 700, fontSize: '1.1rem', marginBottom: '6px' }}>RecruitIQ</div>
+          <div style={{ color: 'var(--text-muted)', fontSize: '0.88rem' }}>Loading your workspace...</div>
+        </div>
+      </div>
+    );
+  }
 
-  // --- Matching Handlers ---
-  const handleRunMatching = async (jobId) => {
-    if (!jobId) {
-      showToast('Invalid job selection.', 'error');
-      return;
-    }
-    try {
-      setIsMatching(true);
-      setActiveTab('matching');
-      setSelectedJobId(jobId);
-      const results = await api.matchJob(jobId);
-      setMatchData(results);
-      showToast(`AI Matching completed: evaluated ${results.total_matches} candidates.`, 'success');
-      refreshAllData();
-    } catch (err) {
-      showToast(err.message || 'Unable to run AI matching. Please try again.', 'error');
-    } finally {
-      setIsMatching(false);
-    }
-  };
+  if (!user) {
+    return (
+      <>
+        <div className="toast-container">
+          {toasts.map((t) => (
+            <div key={t.id} className={`toast toast-${t.type}`}>
+              {t.type === 'success' && <CheckCircle2 size={18} />}
+              {t.type === 'error' && <AlertCircle size={18} />}
+              {t.type === 'info' && <Info size={18} />}
+              <span>{t.message}</span>
+            </div>
+          ))}
+        </div>
+        <AuthPortal onAuthSuccess={handleAuthSuccess} showToast={showToast} />
+      </>
+    );
+  }
 
-  const handleSelectJobForMatching = async (jobId) => {
-    setSelectedJobId(jobId);
-    if (!jobId) {
-      setMatchData(null);
-      return;
-    }
-    try {
-      setIsMatching(true);
-      const existing = await api.getMatchResults(jobId);
-      setMatchData(existing);
-    } catch (err) {
-      // If no prior matches, clear view
-      setMatchData(null);
-    } finally {
-      setIsMatching(false);
-    }
-  };
-
-  // --- Shortlist Handlers ---
-  const handleLoadShortlist = async (jobId) => {
-    if (!jobId) return;
-    try {
-      const data = await api.getShortlist(jobId);
-      setShortlistData(data);
-    } catch (err) {
-      setShortlistData([]);
-    }
-  };
-
-  const handleCreateShortlist = async (jobId, criteria = {}) => {
-    if (!jobId) {
-      showToast('Invalid job selection.', 'error');
-      return;
-    }
-    try {
-      setIsLoading(true);
-      const data = await api.createShortlist(jobId, criteria);
-      setShortlistData(data);
-      setActiveTab('shortlist');
-      showToast(`Shortlist generated with ${data.length} candidates ranked.`, 'success');
-      refreshAllData();
-    } catch (err) {
-      showToast(err.message || 'Failed to generate shortlist. Run AI matching first.', 'error');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const handleUpdateShortlistStatus = async (shortlistId, newStatus) => {
-    if (!shortlistId) return;
-    try {
-      await api.updateShortlist(shortlistId, { status: newStatus });
-      showToast(`Candidate status updated to ${newStatus}.`, 'success');
-      if (selectedJobId) handleLoadShortlist(selectedJobId);
-      refreshAllData();
-    } catch (err) {
-      showToast(err.message || 'Failed to update shortlist status.', 'error');
-    }
-  };
-
-  // --- Interview Handlers ---
-  const handleGenerateInterview = async (formData) => {
-    try {
-      setIsLoading(true);
-      const res = await api.generateInterview(formData);
-      showToast(`Interview invitation drafted for "${res.candidate_name}".`, 'success');
-      setInterviewModal({ isOpen: false, candidateId: null, jobId: null });
-      setActiveTab('interviews');
-      refreshAllData();
-    } catch (err) {
-      showToast(err.message || 'Failed to generate interview invitation.', 'error');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const handleSendInterview = async (interviewId) => {
-    if (!interviewId) return;
-    try {
-      const res = await api.sendInterview(interviewId);
-      if (res.sent) {
-        showToast(`Interview invitation dispatched to ${res.email}.`, 'success');
-      } else {
-        showToast(res.message || 'Invitation saved as DRAFT (SMTP offline).', 'info');
-      }
-      refreshAllData();
-    } catch (err) {
-      showToast(err.message || 'Error sending invitation.', 'error');
-    }
-  };
-
-  const handleUpdateInterview = async (interviewId, data) => {
-    if (!interviewId) return;
-    try {
-      await api.updateInterview(interviewId, data);
-      showToast('Interview details updated.', 'success');
-      refreshAllData();
-    } catch (err) {
-      showToast(err.message || 'Failed to update interview.', 'error');
-    }
-  };
-
-  const handleDeleteInterview = async (interviewId) => {
-    if (!interviewId) return;
-    try {
-      await api.deleteInterview(interviewId);
-      showToast('Interview record removed.', 'info');
-      refreshAllData();
-    } catch (err) {
-      showToast(err.message || 'Failed to delete interview.', 'error');
-    }
-  };
-
-  // --- Seed Demo Data ---
-  const handleSeedDemo = async () => {
-    try {
-      setIsSeeding(true);
-      const res = await api.seedDemoData();
-      showToast('Demo data seeded: Python Backend Developer & Ajay Kumar.', 'success');
-      await refreshAllData();
-      if (res.job?.id) {
-        setSelectedJobId(res.job.id);
-      }
-    } catch (err) {
-      showToast(err.message || 'Failed to seed demo data.', 'error');
-    } finally {
-      setIsSeeding(false);
-    }
-  };
+  const sidebarBadges =
+    user.role === 'recruiter'
+      ? {
+          jobs: recruiterJobs.length,
+          applicants: recruiterDash?.new_applications ?? recruiterApplicants.length,
+          shortlisted: recruiterDash?.shortlisted_count ?? 0,
+          interviews: recruiterInterviews.length,
+          unreadNotifications: notificationsData.unread_count,
+        }
+      : {
+          totalJobs: candidateDash?.total_jobs_available ?? 0,
+          recommended: recommendations.length,
+          savedJobs: savedJobs.length,
+          applications: candidateDash?.applied_jobs_count ?? myApplications.filter((a) => a.status !== 'WITHDRAWN').length,
+          resumes: resumes.length,
+          unreadNotifications: notificationsData.unread_count,
+        };
 
   return (
     <div className="app-container">
-      {/* Toast Notification Stack */}
+      {/* Toast Stack */}
       <div className="toast-container">
         {toasts.map((t) => (
           <div key={t.id} className={`toast toast-${t.type}`}>
@@ -340,157 +278,215 @@ export default function App() {
         ))}
       </div>
 
-      {/* Persistent Left Sidebar */}
-      <Sidebar activeTab={activeTab} setActiveTab={setActiveTab} stats={stats} />
+      {/* Role-Specific Sidebar */}
+      <Sidebar
+        role={user.role}
+        activeTab={activeTab}
+        setActiveTab={setActiveTab}
+        badges={sidebarBadges}
+        onLogout={handleLogout}
+      />
 
-      {/* Main App Canvas */}
       <div className="main-wrapper">
         <Header
+          user={user}
           activeTab={activeTab}
-          onOpenJobModal={() => {
-            setEditingJob(null);
-            setIsJobModalOpen(true);
+          unreadNotifications={notificationsData.unread_count}
+          onNavigate={setActiveTab}
+          onOpenNewJob={() => {
+            setActiveTab('jobs');
+            setNewJobModalTrigger((n) => n + 1);
           }}
-          onOpenUploadModal={() => setIsUploadModalOpen(true)}
-          onSeedDemo={handleSeedDemo}
-          isSeeding={isSeeding}
         />
 
         <main className="content-body">
-          {activeTab === 'dashboard' && (
-            <Dashboard
-              stats={stats}
-              loading={isLoading}
-              onNavigate={setActiveTab}
-              onOpenJobModal={() => {
-                setEditingJob(null);
-                setIsJobModalOpen(true);
-              }}
-              onOpenUploadModal={() => setIsUploadModalOpen(true)}
+          {/* ===================== JOB SEEKER ROUTES ===================== */}
+          {user.role === 'candidate' && (
+            <>
+              {activeTab === 'dashboard' && (
+                <CandidateDashboard
+                  dashboard={candidateDash}
+                  loading={seekerLoading}
+                  onNavigate={setActiveTab}
+                  onOpenJobDetail={handleOpenJobDetail}
+                  onOpenApply={(job) => setApplyingJob(job)}
+                />
+              )}
+
+              {activeTab === 'find-jobs' && (
+                <JobSearch
+                  onOpenJobDetail={handleOpenJobDetail}
+                  onOpenApply={(job) => setApplyingJob(job)}
+                  onToggleSave={handleToggleSaveJob}
+                  refreshTrigger={jobSearchRefresh}
+                />
+              )}
+
+              {activeTab === 'recommended' && (
+                <RecommendedJobs
+                  recommendations={recommendations}
+                  loading={seekerLoading}
+                  onOpenJobDetail={handleOpenJobDetail}
+                  onOpenApply={(job) => setApplyingJob(job)}
+                  onToggleSave={handleToggleSaveJob}
+                />
+              )}
+
+              {activeTab === 'saved-jobs' && (
+                <SavedJobs
+                  savedJobs={savedJobs}
+                  onOpenJobDetail={handleOpenJobDetail}
+                  onOpenApply={(job) => setApplyingJob(job)}
+                  onToggleSave={handleToggleSaveJob}
+                />
+              )}
+
+              {activeTab === 'applications' && (
+                <MyApplications
+                  applications={myApplications}
+                  onRefresh={(silent) => loadSeekerData(silent)}
+                  showToast={showToast}
+                />
+              )}
+
+              {activeTab === 'resume' && (
+                <ResumeManager
+                  resumes={resumes}
+                  onRefresh={() => loadSeekerData(true)}
+                  showToast={showToast}
+                />
+              )}
+
+              {activeTab === 'profile' && (
+                <CandidateProfilePage
+                  profile={candidateProfile}
+                  onSaved={(updated) => {
+                    setCandidateProfile(updated);
+                    setUser((prev) => ({ ...prev, full_name: updated.full_name }));
+                    loadSeekerData(true);
+                  }}
+                  showToast={showToast}
+                />
+              )}
+            </>
+          )}
+
+          {/* ===================== RECRUITER ROUTES ===================== */}
+          {user.role === 'recruiter' && (
+            <>
+              {activeTab === 'dashboard' && (
+                <RecruiterDashboard
+                  dashboard={recruiterDash}
+                  loading={recruiterLoading}
+                  onNavigate={setActiveTab}
+                  onOpenNewJob={() => {
+                    setActiveTab('jobs');
+                    setNewJobModalTrigger((n) => n + 1);
+                  }}
+                  onOpenApplicantsForJob={(jobId) => {
+                    setApplicantJobFilter(jobId);
+                    setActiveTab('applicants');
+                  }}
+                />
+              )}
+
+              {activeTab === 'jobs' && (
+                <RecruiterJobsPage
+                  jobs={recruiterJobs}
+                  onRefresh={() => loadRecruiterData(true)}
+                  onViewApplicants={(jobId) => {
+                    setApplicantJobFilter(jobId);
+                    setActiveTab('applicants');
+                  }}
+                  showToast={showToast}
+                  externalCreateTrigger={newJobModalTrigger}
+                />
+              )}
+
+              {activeTab === 'applicants' && (
+                <ApplicantManager
+                  jobs={recruiterJobs}
+                  initialJobId={applicantJobFilter}
+                  onOpenScheduleInterview={(app) => {
+                    setPreselectedInterviewApp(app);
+                    setActiveTab('interviews');
+                  }}
+                  onRefreshGlobal={() => loadRecruiterData(true)}
+                  showToast={showToast}
+                />
+              )}
+
+              {activeTab === 'shortlist' && (
+                <RecruiterShortlistPage
+                  jobs={recruiterJobs}
+                  onOpenScheduleInterview={(app) => {
+                    setPreselectedInterviewApp(app);
+                    setActiveTab('interviews');
+                  }}
+                  onRefreshGlobal={() => loadRecruiterData(true)}
+                  showToast={showToast}
+                />
+              )}
+
+              {activeTab === 'interviews' && (
+                <RecruiterInterviewsPage
+                  interviews={recruiterInterviews}
+                  applicants={recruiterApplicants}
+                  preselectedApplication={preselectedInterviewApp}
+                  onClearPreselected={() => setPreselectedInterviewApp(null)}
+                  onRefresh={() => loadRecruiterData(true)}
+                  showToast={showToast}
+                />
+              )}
+
+              {activeTab === 'company-profile' && (
+                <CompanyProfilePage
+                  recruiterProfile={recruiterProfile}
+                  onSaved={(updated) => {
+                    setRecruiterProfile(updated);
+                    setUser((prev) => ({ ...prev, full_name: updated.full_name }));
+                    loadRecruiterData(true);
+                  }}
+                  showToast={showToast}
+                />
+              )}
+            </>
+          )}
+
+          {/* ===================== SHARED ROUTES ===================== */}
+          {activeTab === 'notifications' && (
+            <NotificationsPage
+              notificationsData={notificationsData}
+              onMarkRead={handleMarkNotificationRead}
+              onMarkAllRead={handleMarkAllRead}
+              onRefresh={loadNotifications}
             />
           )}
 
-          {activeTab === 'jobs' && (
-            <JobList
-              jobs={jobs}
-              loading={isLoading}
-              onOpenCreate={() => {
-                setEditingJob(null);
-                setIsJobModalOpen(true);
-              }}
-              onSelectJob={(job) => setInspectingJob(job)}
-              onEditJob={(job) => {
-                setEditingJob(job);
-                setIsJobModalOpen(true);
-              }}
-              onDeleteJob={handleDeleteJob}
-              onRunMatching={handleRunMatching}
-            />
-          )}
-
-          {activeTab === 'candidates' && (
-            <CandidateList
-              candidates={candidates}
-              loading={isLoading}
-              onOpenUpload={() => setIsUploadModalOpen(true)}
-              onSelectCandidate={(cand) => setInspectingCandidate(cand)}
-              onDeleteCandidate={handleDeleteCandidate}
-            />
-          )}
-
-          {activeTab === 'matching' && (
-            <MatchingResults
-              jobs={jobs}
-              selectedJobId={selectedJobId}
-              onSelectJobId={handleSelectJobForMatching}
-              matchData={matchData}
-              onRunMatch={handleRunMatching}
-              onCreateShortlist={handleCreateShortlist}
-              onOpenInterview={(candId, jobId) => {
-                setInterviewModal({ isOpen: true, candidateId: candId, jobId });
-                setActiveTab('interviews');
-              }}
-              isLoading={isMatching}
-            />
-          )}
-
-          {activeTab === 'shortlist' && (
-            <Shortlist
-              jobs={jobs}
-              selectedJobId={selectedJobId}
-              onSelectJobId={(id) => {
-                setSelectedJobId(id);
-                handleLoadShortlist(id);
-              }}
-              shortlistData={shortlistData}
-              onLoadShortlist={handleLoadShortlist}
-              onCreateShortlist={handleCreateShortlist}
-              onUpdateStatus={handleUpdateShortlistStatus}
-              onOpenCandidate={(cand) => setInspectingCandidate(cand)}
-              onOpenInterview={(candId, jobId) => {
-                setInterviewModal({ isOpen: true, candidateId: candId, jobId });
-                setActiveTab('interviews');
-              }}
-              isLoading={isLoading}
-            />
-          )}
-
-          {activeTab === 'interviews' && (
-            <InterviewManager
-              interviews={interviews}
-              candidates={candidates}
-              jobs={jobs}
-              loading={isLoading}
-              onGenerateInterview={handleGenerateInterview}
-              onSendInterview={handleSendInterview}
-              onUpdateInterview={handleUpdateInterview}
-              onDeleteInterview={handleDeleteInterview}
-              modalState={interviewModal}
-              onCloseModal={(closeAll) => {
-                if (closeAll) {
-                  setInterviewModal({ isOpen: false, candidateId: null, jobId: null });
-                } else {
-                  setInterviewModal({ isOpen: true, candidateId: null, jobId: null });
-                }
-              }}
-              isSubmitting={isLoading}
+          {activeTab === 'settings' && (
+            <AccountSettings
+              user={user}
+              onUserUpdated={(updatedUser) => setUser(updatedUser)}
+              showToast={showToast}
             />
           )}
         </main>
       </div>
 
-      {/* Global Modals */}
-      <JobForm
-        isOpen={isJobModalOpen}
-        onClose={() => {
-          setIsJobModalOpen(false);
-          setEditingJob(null);
-        }}
-        onSubmit={handleSaveJob}
-        initialData={editingJob}
-        isSaving={isSavingJob}
-      />
-
-      <JobDetails
-        isOpen={!!inspectingJob}
-        onClose={() => setInspectingJob(null)}
-        job={inspectingJob}
-        onRunMatching={handleRunMatching}
-      />
-
-      <CVUpload
-        isOpen={isUploadModalOpen}
-        onClose={() => setIsUploadModalOpen(false)}
-        onUploadSingle={handleUploadSingleCV}
-        onUploadBatch={handleUploadBatchCV}
-        isUploading={isUploading}
-      />
-
-      <CandidateDetails
-        isOpen={!!inspectingCandidate}
-        onClose={() => setInspectingCandidate(null)}
-        candidate={inspectingCandidate}
-      />
+      {/* Job Seeker Global Modals (Job Details + Apply Flow) */}
+      {user.role === 'candidate' && (
+        <JobDetailAndApplyModals
+          inspectingJob={inspectingJob}
+          onCloseInspect={() => setInspectingJob(null)}
+          applyingJob={applyingJob}
+          onOpenApply={(job) => setApplyingJob(job)}
+          onCloseApply={() => setApplyingJob(null)}
+          resumes={resumes}
+          onResumeUploaded={() => loadSeekerData(true)}
+          onApplicationSuccess={() => loadSeekerData(true)}
+          showToast={showToast}
+        />
+      )}
     </div>
   );
 }

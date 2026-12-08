@@ -43,6 +43,12 @@ async def create_job_description(
             title=payload.title.strip(),
             description=payload.description.strip(),
             structured_data=structured.model_dump(),
+            location=structured.requirements.location or "Remote / Flexible",
+            salary_range=structured.requirements.salary_range,
+            employment_type=structured.requirements.employment_type or "Full-time",
+            work_mode=structured.requirements.remote_work or "On-site",
+            experience_level=structured.requirements.experience_level.value,
+            status="ACTIVE",
             created_at=datetime.now(timezone.utc),
             updated_at=datetime.now(timezone.utc),
         )

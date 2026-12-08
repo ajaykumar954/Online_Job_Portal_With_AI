@@ -167,6 +167,34 @@ class CVProcessingAgent:
                 )
         return certs
 
+    def extract_projects(self, text: str, sections: Dict[str, str]) -> List[Dict[str, str]]:
+        """Extract projects from the projects section of the resume."""
+        proj_text = sections.get("projects", "")
+        projects: List[Dict[str, str]] = []
+        if not proj_text:
+            return projects
+
+        blocks = [b.strip() for b in proj_text.split("\n\n") if b.strip()]
+        if len(blocks) == 1 and "\n" in blocks[0]:
+            # Group by lines when blank lines are absent
+            lines = [re.sub(r"^[\*•\-\d\.]+\s*", "", l.strip()).strip() for l in proj_text.split("\n") if l.strip()]
+            for line in lines[:8]:
+                if len(line) > 5:
+                    parts = line.split(":", 1) if ":" in line else line.split(" - ", 1)
+                    title = parts[0].strip()[:120]
+                    desc = parts[1].strip()[:300] if len(parts) > 1 else line[:300]
+                    projects.append({"title": title, "description": desc})
+            return projects
+
+        for block in blocks[:8]:
+            lines = [l.strip() for l in block.split("\n") if l.strip()]
+            if not lines:
+                continue
+            title = re.sub(r"^[\*•\-\d\.]+\s*", "", lines[0]).strip()[:120]
+            desc = " ".join(lines[1:])[:400] if len(lines) > 1 else title
+            projects.append({"title": title, "description": desc})
+        return projects
+
     def categorize_skills(self, skills: List[str]) -> CategorizedSkills:
         """Partition skills into technical, soft, tools, domain, and languages."""
         categorized = CategorizedSkills()
@@ -246,9 +274,10 @@ class CVProcessingAgent:
                     )
                 )
 
-        # 6. Extract education and certifications
+        # 6. Extract education, certifications, and projects
         education = self.extract_education(raw_text, sections)
         certifications = self.extract_certifications(raw_text, sections)
+        projects = self.extract_projects(raw_text, sections)
 
         # 7. Summary
         summary = sections.get("summary", "")
@@ -266,6 +295,7 @@ class CVProcessingAgent:
             experience_level=exp_level,
             education=education,
             certifications=certifications,
+            projects=projects,
             summary=summary,
             raw_text=raw_text[:2000],  # keep truncated raw for inspection
         )

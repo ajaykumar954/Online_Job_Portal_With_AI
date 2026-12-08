@@ -17,6 +17,11 @@ from src.api.routes.matching import router as matching_router
 from src.api.routes.shortlisting import router as shortlisting_router
 from src.api.routes.interviews import router as interviews_router
 from src.api.routes.dashboard import router as dashboard_router
+from src.api.routes.auth import router as auth_router
+from src.api.routes.jobs_discovery import router as jobs_discovery_router
+from src.api.routes.candidate_portal import router as candidate_portal_router
+from src.api.routes.recruiter_portal import router as recruiter_portal_router
+from src.api.routes.notifications import router as notifications_router
 
 
 @asynccontextmanager
@@ -122,6 +127,11 @@ def create_app() -> FastAPI:
         }
 
     # Register Route Handlers
+    app.include_router(auth_router)
+    app.include_router(jobs_discovery_router)
+    app.include_router(candidate_portal_router)
+    app.include_router(recruiter_portal_router)
+    app.include_router(notifications_router)
     app.include_router(jobs_router)
     app.include_router(candidates_router)
     app.include_router(matching_router)
