@@ -30,6 +30,11 @@ class InterviewAgent:
         )
 
         name = candidate_name or "Candidate"
+        notes_section = (
+            f"Additional Notes from Recruiter:\n{custom_notes}\n"
+            if custom_notes
+            else ""
+        )
 
         if interview_type == InterviewType.TECHNICAL:
             subject = f"Technical Interview Invitation: {job_title} at RecruitIQ"
@@ -46,7 +51,7 @@ Interview Details:
 - Format: Video Conference (link will be sent prior to the call)
 - Duration: Approximately 45-60 minutes
 
-{f'Additional Notes from Recruiter:\n{custom_notes}\n' if custom_notes else ''}
+{notes_section}
 Please let us know if this time works for you or if you need to reschedule.
 
 Best regards,
@@ -69,7 +74,7 @@ Interview Details:
 - Format: Video Conference
 - Duration: Approximately 30-45 minutes
 
-{f'Additional Notes from Recruiter:\n{custom_notes}\n' if custom_notes else ''}
+{notes_section}
 We look forward to speaking with you!
 
 Best regards,
@@ -92,7 +97,7 @@ Interview Details:
 - Format: Video Conference
 - Duration: 45 minutes
 
-{f'Additional Notes from Recruiter:\n{custom_notes}\n' if custom_notes else ''}
+{notes_section}
 Congratulations once again on your progress through our selection process.
 
 Best regards,

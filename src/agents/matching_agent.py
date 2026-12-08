@@ -72,14 +72,32 @@ class MatchingAgent:
             except Exception as e:
                 logger.error(f"Error computing transformer embedding similarity: {e}. Falling back to TF-IDF.")
 
-        # Fallback: TF-IDF vectorizer
+        # Fallback: TF-IDF vectorizer (word unigrams + character n-grams without 2-doc IDF penalty)
         try:
             from sklearn.feature_extraction.text import TfidfVectorizer
             from sklearn.metrics.pairwise import cosine_similarity
 
-            vectorizer = TfidfVectorizer(stop_words="english", ngram_range=(1, 2))
-            tfidf_matrix = vectorizer.fit_transform([text_a, text_b])
-            sim = float(cosine_similarity(tfidf_matrix[0:1], tfidf_matrix[1:2])[0][0])
+            try:
+                word_vectorizer = TfidfVectorizer(
+                    stop_words="english",
+                    ngram_range=(1, 1),
+                    use_idf=False,
+                )
+                word_matrix = word_vectorizer.fit_transform([text_a, text_b])
+                word_sim = float(cosine_similarity(word_matrix[0:1], word_matrix[1:2])[0][0])
+            except ValueError:
+                word_sim = 0.0
+
+            char_vectorizer = TfidfVectorizer(
+                analyzer="char_wb",
+                ngram_range=(3, 5),
+                lowercase=True,
+                use_idf=False,
+            )
+            char_matrix = char_vectorizer.fit_transform([text_a, text_b])
+            char_sim = float(cosine_similarity(char_matrix[0:1], char_matrix[1:2])[0][0])
+
+            sim = (0.5 * word_sim) + (0.5 * char_sim)
             return max(0.0, min(1.0, sim))
         except Exception as e:
             logger.error(f"Error in TF-IDF similarity calculation: {e}")
